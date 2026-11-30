@@ -90,7 +90,7 @@ const fileGridRef = ref(null)
 
 const dropzoneText = computed(() =>
   credentialsStore.hasModelReady
-    ? '拖拽多张图片到此处，AI 将逐张分析并推荐分类'
+    ? '拖拽多张图片到此处，AI 将并发分析并推荐分类'
     : '先配置 API Key 并选择模型，再添加图片进行 AI 分析'
 )
 

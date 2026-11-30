@@ -7,6 +7,12 @@
           <span v-if="taskStore.pendingCount > 0" class="ai-task-center__badge">
             {{ taskStore.pendingCount }} 待处理
           </span>
+          <label class="ai-task-center__concurrency">
+            并发
+            <select v-model="taskStore.concurrency" aria-label="AI 分析并发数">
+              <option v-for="count in [3, 4, 5]" :key="count" :value="count">{{ count }}</option>
+            </select>
+          </label>
         </div>
       </div>
 
@@ -187,9 +193,34 @@ onMounted(async () => {
 
   &__title-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: $spacing-2;
     color: $white;
+  }
+
+  &__concurrency {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: $gray-400;
+    font-size: 11px;
+
+    select {
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 8px;
+      padding: 4px 6px;
+      background: rgba(255, 255, 255, 0.05);
+      color: $gray-200;
+      font: inherit;
+      color-scheme: dark;
+      cursor: pointer;
+
+      &:focus-visible {
+        outline: 2px solid $primary-start;
+        outline-offset: 2px;
+      }
+    }
   }
 
   &__badge {

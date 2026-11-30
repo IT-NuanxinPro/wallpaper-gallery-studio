@@ -59,7 +59,7 @@ function applyResultToUploadFile(uploadFile, task, metadata) {
 }
 
 function markUploadFileTask(uploadFile, task, status) {
-  if (!uploadFile) return
+  if (!uploadFile || !task) return
   uploadFile.aiTaskId = task.id
   uploadFile.aiTaskStatus = status
   uploadFile.aiTaskAttempts = task.attempts || 0
@@ -74,21 +74,7 @@ async function runQueue() {
   await taskStore.initialize()
   await sessionStore.restoreAiTaskFiles()
 
-  while (true) {
-    let task = taskStore.tasks.find(item => item.status === AI_TASK_STATUS.QUEUED)
-    if (!task) return
-
-    // 每次执行（包括重试）读取当前会话，不在持久化任务中携带凭据。
-    const credentials = credentialsStore.getCredentialsByProvider(AI_PROVIDER)
-    const model = normalizeModelId(credentials?.model)
-    if (
-      !credentialsStore.hasModelReady ||
-      !credentials?.apiKey?.trim() ||
-      !model ||
-      credentials.signal?.aborted
-    )
-      return
-
+  async function processTask(task, credentials, model) {
     const uploadFile = sessionStore.files.find(file => file.id === task.fileId)
     if (!uploadFile?.file) {
       await taskStore.updateTask(task.id, {
@@ -96,7 +82,7 @@ async function runQueue() {
         error: '任务图片数据已丢失，请重新添加图片',
         finishedAt: Date.now()
       })
-      continue
+      return
     }
 
     const previousAttempts = task.modelKey === model ? task.attempts || 0 : 0
@@ -142,7 +128,7 @@ async function runQueue() {
         })
         markUploadFileTask(uploadFile, task, AI_TASK_STATUS.QUEUED)
         // 清除凭据会在下一轮退出；换 Key 则自动改用新会话。
-        continue
+        return
       }
 
       // 错误正文可能含服务端回显，任务历史只存本地固定提示。
@@ -154,6 +140,7 @@ async function runQueue() {
           error: message,
           retryAt: Date.now() + retryDelay
         })
+        if (!task) return
         markUploadFileTask(uploadFile, task, AI_TASK_STATUS.RETRYING)
         await sleep(retryDelay, credentials.signal)
         task = await taskStore.updateTask(task.id, {
@@ -173,6 +160,30 @@ async function runQueue() {
         })
       }
     }
+  }
+
+  const inFlight = new Set()
+  while (true) {
+    while (inFlight.size < taskStore.concurrency) {
+      const task = taskStore.tasks.find(item => item.status === AI_TASK_STATUS.QUEUED)
+      if (!task) break
+
+      // 每次执行（包括重试）读取当前会话，不在持久化任务中携带凭据。
+      const credentials = credentialsStore.getCredentialsByProvider(AI_PROVIDER)
+      const model = normalizeModelId(credentials?.model)
+      if (
+        !credentialsStore.hasModelReady ||
+        !credentials?.apiKey?.trim() ||
+        !model ||
+        credentials.signal?.aborted
+      )
+        break
+
+      const pending = processTask(task, credentials, model).finally(() => inFlight.delete(pending))
+      inFlight.add(pending)
+    }
+    if (!inFlight.size) return
+    await Promise.race(inFlight)
   }
 }
 

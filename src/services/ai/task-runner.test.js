@@ -51,13 +51,13 @@ function credentials(apiKey = 'current-key', model = 'vision-alpha') {
   }
 }
 
-async function queueTask() {
-  const file = new globalThis.File(['image'], 'wallpaper.png', { type: 'image/png' })
-  state.files.push({ id: 'file-one', file, aiMetadata: null })
+async function queueTask(fileId = 'file-one') {
+  const file = new globalThis.File(['image'], `${fileId}.png`, { type: 'image/png' })
+  state.files.push({ id: fileId, file, aiMetadata: null })
   const store = useAiTasksStore()
   await store.initialize()
   return store.createTask({
-    fileId: 'file-one',
+    fileId,
     file,
     series: 'desktop',
     provider: 'zhipu',
@@ -72,6 +72,184 @@ beforeEach(() => {
   state.credentials = credentials()
   vi.clearAllMocks()
   analyzeImage.mockResolvedValue({ secondary: '科技', third: '', description: '新结果' })
+})
+
+describe('图片 AI 并发队列', () => {
+  it('等待重试时移除图片不会中断队列', async () => {
+    vi.useFakeTimers()
+    const store = useAiTasksStore()
+    const task = await queueTask()
+    analyzeImage.mockRejectedValue(new Error('模型错误'))
+    const pending = resumeAiTaskQueue()
+    const settled = pending.catch(error => error)
+    try {
+      await vi.waitFor(() => expect(store.tasks[0].status).toBe('retrying'))
+      await store.removeTask(task.id)
+      await vi.advanceTimersByTimeAsync(2000)
+      await expect(pending).resolves.toBeUndefined()
+      expect(store.tasks).toHaveLength(0)
+    } finally {
+      await vi.runAllTimersAsync()
+      await settled
+      vi.useRealTimers()
+    }
+  })
+
+  it('移除在途图片后即使该请求失败，也不打断其他任务或释放整个队列', async () => {
+    const store = useAiTasksStore()
+    const gates = []
+    for (let index = 0; index < 6; index++) {
+      await queueTask(`file-${index}`)
+      let resolve
+      const promise = new Promise(done => (resolve = done))
+      gates.push({ promise, resolve })
+    }
+    analyzeImage.mockImplementation(async ({ file }) => {
+      await gates[Number(file.name.match(/file-(\d+)/)[1])].promise
+      if (file.name === 'file-0.png') throw new Error('模型错误')
+      return { secondary: '科技', description: file.name }
+    })
+    const pending = resumeAiTaskQueue()
+    const settled = pending.catch(error => error)
+    try {
+      await vi.waitFor(() => expect(analyzeImage).toHaveBeenCalledTimes(3))
+      await store.removeTask(store.tasks[0].id)
+      gates[0].resolve()
+      await vi.waitFor(() => expect(store.activeTasks).toHaveLength(3))
+      expect(resumeAiTaskQueue()).toBe(pending)
+    } finally {
+      gates.forEach(gate => gate.resolve())
+      await settled
+    }
+    await expect(pending).resolves.toBeUndefined()
+    expect(store.completedTasks).toHaveLength(5)
+  })
+
+  it('清除 Key 后所有在途结果都被丢弃，重新配置可继续同一批任务', async () => {
+    const store = useAiTasksStore()
+    for (let index = 0; index < 6; index++) await queueTask(`file-${index}`)
+    analyzeImage.mockImplementation(
+      ({ credentials }) =>
+        new Promise(resolve => {
+          credentials.signal.addEventListener('abort', () => resolve({ secondary: '旧结果' }), {
+            once: true
+          })
+        })
+    )
+    const previous = state.credentials
+    const pending = resumeAiTaskQueue()
+    try {
+      await vi.waitFor(() => expect(analyzeImage).toHaveBeenCalledTimes(3))
+    } finally {
+      state.credentials = { apiKey: '' }
+      previous.controller.abort()
+      await pending
+    }
+    expect(store.queuedTasks).toHaveLength(6)
+    expect(store.tasks.every(task => task.attempts === 0 && task.result === null)).toBe(true)
+    expect(state.files.every(file => file.aiMetadata === null)).toBe(true)
+
+    state.credentials = credentials('replacement-key')
+    analyzeImage.mockResolvedValue({ secondary: '科技', description: '新结果' })
+    await resumeAiTaskQueue()
+    expect(store.completedTasks).toHaveLength(6)
+    expect(state.files.every(file => file.aiMetadata.description === '新结果')).toBe(true)
+  })
+
+  it('单张失败不阻塞其他图片完成', async () => {
+    const store = useAiTasksStore()
+    for (let index = 0; index < 6; index++) await queueTask(`file-${index}`)
+    await store.updateTask(store.tasks[0].id, { maxAttempts: 1 })
+    analyzeImage.mockImplementation(async ({ file }) => {
+      if (file.name === 'file-0.png') throw new Error('模型错误')
+      return { secondary: '科技', description: file.name }
+    })
+    await resumeAiTaskQueue()
+    expect(store.failedTasks.map(task => task.fileId)).toEqual(['file-0'])
+    expect(store.completedTasks).toHaveLength(5)
+    expect(store.pendingCount).toBe(0)
+  })
+
+  it.each([undefined, 4, 5])('按并发设置 %s 调度，完成一张即补位且不会重复执行', async limit => {
+    const store = useAiTasksStore()
+    if (limit !== undefined) store.concurrency = limit
+    const expectedLimit = limit ?? 3
+    const gates = []
+    for (let index = 0; index < 8; index++) {
+      await queueTask(`file-${index}`)
+      let resolve
+      const promise = new Promise(done => (resolve = done))
+      gates.push({ promise, resolve })
+    }
+    let active = 0
+    let peak = 0
+    analyzeImage.mockImplementation(async ({ file }) => {
+      const index = Number(file.name.match(/file-(\d+)/)[1])
+      active++
+      peak = Math.max(peak, active)
+      await gates[index].promise
+      active--
+      return { secondary: '科技', description: file.name }
+    })
+
+    const pending = resumeAiTaskQueue()
+    try {
+      expect(resumeAiTaskQueue()).toBe(pending)
+      await vi.waitFor(() => expect(active).toBe(expectedLimit))
+      expect(store.queuedTasks).toHaveLength(8 - expectedLimit)
+      gates[1].resolve()
+      await vi.waitFor(() => {
+        expect(store.completedTasks).toHaveLength(1)
+        expect(active).toBe(expectedLimit)
+      })
+      expect(store.completedTasks[0].fileId).toBe('file-1')
+      expect(store.tasks.find(task => task.fileId === 'file-0').status).toBe('analyzing')
+    } finally {
+      gates.forEach(gate => gate.resolve())
+      await pending
+    }
+
+    expect(peak).toBe(expectedLimit)
+    expect(store.completedTasks).toHaveLength(8)
+    expect(store.tasks.every(task => task.attempts === 1)).toBe(true)
+    for (const file of state.files) expect(file.aiMetadata.description).toBe(file.file.name)
+  })
+
+  it('运行中调低并发不取消在途任务，按新上限补位', async () => {
+    const store = useAiTasksStore()
+    store.concurrency = 5
+    const gates = []
+    for (let index = 0; index < 8; index++) {
+      await queueTask(`file-${index}`)
+      let resolve
+      const promise = new Promise(done => (resolve = done))
+      gates.push({ promise, resolve })
+    }
+    analyzeImage.mockImplementation(async ({ file }) => {
+      await gates[Number(file.name.match(/file-(\d+)/)[1])].promise
+      return { secondary: '科技', description: file.name }
+    })
+    const pending = resumeAiTaskQueue()
+    try {
+      await vi.waitFor(() => expect(store.activeTasks).toHaveLength(5))
+      store.concurrency = 3
+      gates[0].resolve()
+      gates[1].resolve()
+      await vi.waitFor(() => expect(store.completedTasks).toHaveLength(2))
+      expect(store.activeTasks).toHaveLength(3)
+      expect(store.queuedTasks).toHaveLength(3)
+      gates[2].resolve()
+      await vi.waitFor(() => {
+        expect(store.completedTasks).toHaveLength(3)
+        expect(store.activeTasks).toHaveLength(3)
+      })
+      expect(store.queuedTasks).toHaveLength(2)
+    } finally {
+      gates.forEach(gate => gate.resolve())
+      await pending
+    }
+    expect(store.completedTasks).toHaveLength(8)
+  })
 })
 
 describe('AI 任务恢复与会话凭据边界', () => {
