@@ -44,9 +44,6 @@ class BridgeIntegrationTests(unittest.TestCase):
         cls.module = bridge.load_collector(PROJECT)
 
     def setUp(self):
-        self.external_guard = patch.object(bridge, "ensure_external_collector_stopped")
-        self.guard = self.external_guard.start()
-        self.addCleanup(self.external_guard.stop)
         self.temp = tempfile.TemporaryDirectory()
         self.project = Path(self.temp.name)
         self.module.BASE_DIR = self.project
@@ -455,18 +452,31 @@ class BridgeIntegrationTests(unittest.TestCase):
         self.assertTrue(inspected)
         self.assertTrue(all(self.service.root in path.parents for path in inspected))
 
-    def test_external_collector_guard_blocks_before_any_cleanup(self):
-        self.service.receipt(self.payload(), "test-token")
-        self.guard.side_effect = bridge.BridgeError("EXTERNAL_COLLECTOR_ACTIVE", "独立采集服务仍在运行")
-        with self.assertRaisesRegex(bridge.BridgeError, "独立采集服务"):
-            self.clean()
-        self.assert_preserved()
+    def test_manual_cleanup_does_not_query_external_collector(self):
+        with patch.object(http.client, "HTTPConnection", side_effect=AssertionError("不应请求独立采集服务")):
+            result = self.service.clean({"batchId": self.batch["id"], "confirmed": True})
+        self.assertEqual(result["batch"]["status"], "completed")
+        self.assertEqual(self.remote.reads, [])
+        self.assertFalse(any(path.exists() for path in self.paths))
 
-    def test_external_collector_is_checked_again_after_remote_verification(self):
-        self.service.receipt(self.payload(), "test-token")
-        self.guard.side_effect = [None, bridge.BridgeError("EXTERNAL_COLLECTOR_ACTIVE", "独立采集服务仍在运行")]
-        with self.assertRaisesRegex(bridge.BridgeError, "独立采集服务"):
-            self.clean()
+    def test_selected_delete_does_not_query_external_collector(self):
+        with patch.object(http.client, "HTTPConnection", side_effect=AssertionError("不应请求独立采集服务")):
+            result = self.service.delete_items({"batchId": self.batch["id"],
+                                               "collectorId": self.service.collector_id,
+                                               "items": ["1"], "confirmed": True})
+        self.assertEqual([item["sourceItemId"] for item in result["batch"]["items"]], ["2"])
+        self.assertFalse(self.paths[0].exists())
+        self.assertTrue(self.paths[1].exists())
+        self.assertEqual(self.remote.reads, [])
+
+    def test_local_collection_still_blocks_cleanup_and_selected_delete(self):
+        with patch.object(self.module.STATE, "snapshot", return_value={"running": True}):
+            with self.assertRaisesRegex(bridge.BridgeError, "采集运行中不能清理"):
+                self.service.clean({"batchId": self.batch["id"], "confirmed": True})
+            with self.assertRaisesRegex(bridge.BridgeError, "采集运行中不能删除素材"):
+                self.service.delete_items({"batchId": self.batch["id"],
+                                           "collectorId": self.service.collector_id,
+                                           "items": ["1"], "confirmed": True})
         self.assert_preserved()
 
     def test_symlink_and_arbitrary_image_paths_rejected(self):
@@ -573,20 +583,6 @@ class RemoteReaderTests(unittest.TestCase):
             with bridge.ProjectLock(Path(project) / "one") as first:
                 with bridge.ProjectLock(Path(project) / "two"):
                     self.assertEqual(os.fstat(first.fd).st_mode & 0o777, 0o600)
-
-    def test_external_collector_refusal_allows_cleanup_but_running_or_unknown_blocks(self):
-        with patch.object(bridge.http.client, "HTTPConnection") as connection:
-            connection.return_value.request.side_effect = ConnectionRefusedError()
-            bridge.ensure_external_collector_stopped()
-            connection.return_value.request.side_effect = None
-            for body in (b'{"ok":true,"running":true}', b'{"ok":true,"running":false}'):
-                connection.return_value.getresponse.return_value.read.return_value = body
-                with self.assertRaisesRegex(bridge.BridgeError, "先停止"):
-                    bridge.ensure_external_collector_stopped()
-            connection.return_value.request.side_effect = TimeoutError()
-            with self.assertRaisesRegex(bridge.BridgeError, "无法确认"):
-                bridge.ensure_external_collector_stopped()
-            self.assertEqual(connection.call_args.args, ("127.0.0.1", 8765))
 
     def test_redirect_is_always_rejected(self):
         with self.assertRaises(bridge.BridgeError):

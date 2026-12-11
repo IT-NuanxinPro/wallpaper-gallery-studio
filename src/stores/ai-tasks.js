@@ -65,7 +65,7 @@ function taskRecord(record) {
 
 export const useAiTasksStore = defineStore('ai-tasks', () => {
   const tasks = ref([])
-  const concurrency = ref(3)
+  const concurrency = ref(5)
   const initialized = ref(false)
   const persistenceWarning = ref('')
 

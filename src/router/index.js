@@ -84,9 +84,10 @@ router.beforeEach(async (to, from, next) => {
     return
   }
 
-  // 已登录但权限未检查，自动检查权限（仅在首次进入需要认证的页面时检查）
+  // 首次进入远端页面时预取仓库权限，本地采集页只读取本机数据。
   if (
     to.meta.requiresAuth &&
+    to.name !== 'LocalCollection' &&
     authStore.isAuthenticated &&
     !authStore.permissionChecked &&
     !from.name // 只在首次加载时检查，不在页面间导航时检查

@@ -59,7 +59,11 @@
             <span class="studio-shell__user-info"
               ><strong>{{ authStore.user?.login }}</strong
               ><small>{{
-                authStore.permissionChecked ? permissionLabel : '正在检查权限'
+                route.name === 'LocalCollection'
+                  ? '本地工作区'
+                  : authStore.permissionChecked
+                    ? permissionLabel
+                    : '正在检查权限'
               }}</small></span
             >
             <el-icon><ArrowDown /></el-icon>

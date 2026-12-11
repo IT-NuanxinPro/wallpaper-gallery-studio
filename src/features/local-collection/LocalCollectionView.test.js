@@ -55,6 +55,7 @@ beforeEach(() => {
 afterEach(() => {
   wrapper?.unmount()
   wrapper = null
+  vi.useRealTimers()
   vi.restoreAllMocks()
   document.body.innerHTML = ''
 })
@@ -152,14 +153,23 @@ describe('本地采集工作区', () => {
     expect(button('清理本地').attributes('disabled')).toBeUndefined()
   })
 
-  it('回执失败持续展示可重试消息，重试成功后清除提示', async () => {
-    state.flush.mockResolvedValueOnce({ pending: 1, synced: 0, errors: ['远端暂不可用'] })
+  it('历史上传回执不参与本地页面加载、轮询、刷新和清理', async () => {
+    vi.useFakeTimers()
+    state.flush.mockImplementation(() => new Promise(() => {}))
+    vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue('confirm')
     await render()
-    expect(wrapper.text()).toContain('远端暂不可用')
-    await button('同步上传状态').trigger('click')
+    expect(wrapper.get('[aria-label="重新连接并刷新"]').classes()).not.toContain('is-loading')
+    expect(state.flush).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(3000)
     await flushPromises()
-    expect(wrapper.text()).not.toContain('远端暂不可用')
-    expect(state.flush).toHaveBeenCalledTimes(2)
+    expect(state.api.status).toHaveBeenCalledTimes(2)
+    await wrapper.get('[aria-label="重新连接并刷新"]').trigger('click')
+    await flushPromises()
+    expect(state.api.health).toHaveBeenCalledTimes(2)
+    await button('清理本地').trigger('click')
+    await flushPromises()
+    expect(state.api.clean).toHaveBeenCalledExactlyOnceWith({ batchId: 'batch-1', confirmed: true })
+    expect(state.flush).not.toHaveBeenCalled()
   })
 
   it('连接失败保留重连入口，重连成功后恢复批次', async () => {
@@ -172,11 +182,15 @@ describe('本地采集工作区', () => {
     expect(wrapper.find('[data-batch-id="batch-1"]').exists()).toBe(true)
   })
 
-  it('回执因采集目录或登录不匹配而保留时，不误报同步完成', async () => {
-    state.flush.mockResolvedValue({ pending: 2, synced: 0, errors: [] })
+  it('已有失败的上传记录不会在批次及历史页触发同步或提示', async () => {
+    state.flush.mockResolvedValue({ pending: 2, synced: 0, errors: ['远端暂不可用'] })
     await render()
-    expect(wrapper.text()).toContain('还有 2 条上传记录待同步')
-    expect(wrapper.text()).toContain('当前 GitHub 登录及本机采集目录')
+    expect(button('同步上传状态')).toBeUndefined()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    await wrapper.get('#collection-tab-history').trigger('click')
+    await flushPromises()
+    expect(button('同步上传状态')).toBeUndefined()
+    expect(state.flush).not.toHaveBeenCalled()
   })
 
   it('120个批次可分页加载，刷新保留已加载范围并显示全局数量', async () => {
@@ -200,7 +214,7 @@ describe('本地采集工作区', () => {
     await flushPromises()
     expect(state.api.batches).toHaveBeenCalledWith({ offset: 100, limit: 100 })
     expect(wrapper.findAll('[data-batch-id]')).toHaveLength(120)
-    await button('同步上传状态').trigger('click')
+    await wrapper.get('[aria-label="重新连接并刷新"]').trigger('click')
     await flushPromises()
     expect(state.api.batches).toHaveBeenLastCalledWith({ offset: 0, limit: 120 })
     expect(wrapper.findAll('[data-batch-id]')).toHaveLength(120)

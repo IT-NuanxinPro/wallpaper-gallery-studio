@@ -5,7 +5,6 @@ import argparse
 import fcntl
 import hashlib
 import hmac
-import http.client
 import importlib.util
 import ipaddress
 import json
@@ -174,12 +173,10 @@ class CollectorBridge:
 
     def remove_items(self, batch, ids):
         require(not self.module.STATE.snapshot()["running"], "TASK_RUNNING", "采集运行中不能删除素材", 409)
-        ensure_external_collector_stopped()
         selected = [item for item in batch["items"] if item["sourceItemId"] in ids]
         for item in selected:
             for key in ("localPath", "exportPath"):
                 self.local_path(item.get(key), item["sha256"], required=False)
-        ensure_external_collector_stopped()
         from wallpaper_app.storage import ManifestStore
         from wallpaper_app.thumbnails import remove_thumbnail
         manifest = ManifestStore(self.root, batch["platform"], batch["source"])
@@ -409,14 +406,12 @@ class CollectorBridge:
         require(not self.module.STATE.snapshot()["running"], "TASK_RUNNING", "采集运行中不能清理", 409)
         require(batch["status"] in ("ready", "cleanup_failed", "uploaded_cleanup_pending"),
                 "INVALID_BATCH_STATE", "当前批次不能清理", 409)
-        ensure_external_collector_stopped()
         if not manual:
             require(studio["readyToClean"], "INCOMPLETE_RECEIPTS", "保留的图片尚未全部上传完成", 409)
             self.verify(batch, studio["repository"], studio["receipts"], reader)
         for item in batch["items"]:
             for key in ("localPath", "exportPath"):
                 self.local_path(item.get(key), item["sha256"], required=False)
-        ensure_external_collector_stopped()
         if batch["status"] == "uploaded_cleanup_pending":
             batch["status"] = "cleanup_failed"
             self.save(batch)
@@ -437,22 +432,6 @@ class CollectorBridge:
         require(result["batch"].get("status") == "completed", "CLEANUP_FAILED",
                 "本地清理未全部完成，已保留批次进度，请重试", 409)
         return result
-
-
-def ensure_external_collector_stopped():
-    """原服务不共享进程锁；可达时拒绝清理，包括空闲状态。"""
-    connection = http.client.HTTPConnection("127.0.0.1", 8765, timeout=1)
-    try:
-        connection.request("GET", "/api/status")
-        response = connection.getresponse()
-        response.read(64 * 1024)
-    except ConnectionRefusedError:
-        return
-    except (OSError, http.client.HTTPException):
-        raise BridgeError("EXTERNAL_COLLECTOR_UNKNOWN", "无法确认独立采集服务状态，请停止该服务后重试") from None
-    finally:
-        connection.close()
-    raise BridgeError("EXTERNAL_COLLECTOR_ACTIVE", "独立采集服务仍在运行，请先停止该服务后清理")
 
 
 def make_handler(bridge, secret):

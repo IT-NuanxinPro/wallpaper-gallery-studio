@@ -96,16 +96,6 @@
               >
             </el-collapse-transition>
           </div>
-          <div
-            v-if="receiptError"
-            class="collection-notice collection-notice--warning"
-            role="alert"
-          >
-            <span>{{ receiptError }}</span
-            ><el-button size="small" :loading="receiptsBusy" @click="retryReceipts(true)"
-              >同步上传状态</el-button
-            >
-          </div>
           <div class="collection-tabs" role="tablist" aria-label="素材视图">
             <button
               v-for="item in tabs"
@@ -128,15 +118,6 @@
             <span>{{
               tab === 'batches' || tab === 'history' ? '全部平台与图源' : sourceLabel
             }}</span>
-            <el-button
-              v-if="tab === 'batches' || tab === 'history'"
-              text
-              size="small"
-              :loading="receiptsBusy"
-              :disabled="!connected"
-              @click="retryReceipts(true)"
-              >同步上传状态</el-button
-            >
             <el-button
               v-if="tab === 'files'"
               size="small"
@@ -312,10 +293,8 @@ import {
   Warning
 } from '@element-plus/icons-vue'
 import MainLayout from '@/components/MainLayout.vue'
-import { useAuthStore } from '@/stores/auth'
 import { useAiConfigurationGuard } from '@/composables/useAiConfigurationGuard'
 import { createCollectorApi } from './api'
-import { flushCollectorReceipts } from './receipts'
 import CollectionControls from './CollectionControls.vue'
 import CollectionBatches from './CollectionBatches.vue'
 import BatchImagesDialog from './BatchImagesDialog.vue'
@@ -323,7 +302,6 @@ import './collection.scss'
 
 const api = createCollectorApi()
 const router = useRouter()
-const auth = useAuthStore()
 const { requireAiConfiguration } = useAiConfigurationGuard()
 const today = new Date().toLocaleDateString('sv-SE')
 const form = reactive({
@@ -359,8 +337,6 @@ const sourcesLoading = ref(false)
 const dataLoading = ref(false)
 const busy = ref('')
 const error = ref('')
-const receiptError = ref('')
-const receiptsBusy = ref(false)
 const tab = ref('batches')
 const controlsVisible = ref(false)
 const logsVisible = ref(false)
@@ -571,7 +547,6 @@ async function connect() {
     await loadBatches()
     if (!form.platform && platforms.value.length) await changePlatform(platforms.value[0].id)
     else if (form.platform && !sources.value.length) await changePlatform(form.platform)
-    await retryReceipts(false)
     await selectTab(tab.value)
   } catch (cause) {
     connected.value = false
@@ -712,28 +687,6 @@ async function cleanBatch(batch) {
     () => api.clean({ batchId: batch.id, confirmed: true }),
     '本地整批清理完成，源记录已保留'
   )
-}
-async function retryReceipts(manual = false) {
-  if (receiptsBusy.value) return
-  receiptsBusy.value = true
-  try {
-    const result = await flushCollectorReceipts({ token: auth.token })
-    receiptError.value = result.errors?.length
-      ? `上传已保存，但有 ${result.pending || result.errors.length} 条上传记录尚未同步：${result.errors[0]}`
-      : result.pending
-        ? `还有 ${result.pending} 条上传记录待同步，请确认当前 GitHub 登录及本机采集目录与上传时一致。`
-        : ''
-    if (manual && !receiptError.value)
-      ElMessage.success(
-        result.synced ? `已同步 ${result.synced} 条上传记录` : '没有待同步的上传记录'
-      )
-    if (manual && receiptError.value) ElMessage.warning('上传状态尚未同步，本地文件继续保留')
-    await loadBatches()
-  } catch (cause) {
-    receiptError.value = cause?.message || '上传状态同步失败，请重试；本地文件继续保留。'
-  } finally {
-    receiptsBusy.value = false
-  }
 }
 onMounted(connect)
 onBeforeUnmount(() => {
