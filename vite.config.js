@@ -13,7 +13,8 @@ export default defineConfig(({ mode }) => {
     plugins: [
       localCollectorPlugin({
         project: env.WALLPAPER_COLLECTOR_DIR,
-        python: env.WALLPAPER_COLLECTOR_PYTHON
+        python: env.WALLPAPER_COLLECTOR_PYTHON,
+        imageServiceUrl: env.VITE_IMAGE_API_URL || env.VITE_VIDEO_API_URL
       }),
       vue(),
       AutoImport({

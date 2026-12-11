@@ -108,6 +108,58 @@ class BridgeIntegrationTests(unittest.TestCase):
     def reserve(self):
         return self.service.reserve_import({"batchId": self.batch["id"], "repository": REPO})
 
+    def schedule_payload(self, ids=("1", "2")):
+        document = {"id": "cloud-batch", "repository": REPO, "verifiedAt": "2026-12-11T01:00:00Z", "files": []}
+        for item in self.batch["items"]:
+            if item["sourceItemId"] in ids:
+                document["files"].append({"id": item["sourceItemId"], "sha256": item["sha256"], "localSource": {
+                    "collectorId": self.service.collector_id, "batchId": self.batch["id"],
+                    "sourceItemId": item["sourceItemId"], "sha256": item["sha256"]}})
+        self.remote.scheduled = lambda repo, batch_id: document
+        return {"batchId": self.batch["id"], "collectorId": self.service.collector_id,
+                "scheduledBatchId": "cloud-batch", "repository": REPO}, document
+
+    def test_verified_schedule_cleans_imported_batch_without_publication_or_github_media(self):
+        self.reserve()
+        payload, document = self.schedule_payload()
+        result = self.service.scheduled_receipt(payload, "temporary-token")
+        self.assertEqual(result["batch"]["status"], "completed")
+        self.assertEqual(result["batch"]["studio"]["cleanupMode"], "after_staging")
+        self.assertFalse(any(path.exists() for path in self.paths))
+        self.assertEqual(self.remote.reads, [])
+        self.assertEqual(self.service.scheduled_receipt(payload, "temporary-token")["batch"]["status"], "completed")
+        self.assertNotIn(b"temporary-token", (self.root / ".catalog/catalog.sqlite3").read_bytes())
+
+    def test_unverified_wrong_repository_or_hash_schedule_preserves_local_files(self):
+        self.reserve()
+        payload, document = self.schedule_payload()
+        for mutate in (
+            lambda: document.update(verifiedAt=None),
+            lambda: document.update(repository={**REPO, "branch": "other"}),
+            lambda: document["files"][0].update(sha256="invalid-hash"),
+        ):
+            payload, document = self.schedule_payload()
+            mutate()
+            with self.assertRaises(bridge.BridgeError):
+                self.service.scheduled_receipt(payload, "token")
+            self.assert_preserved()
+
+    def test_schedule_subset_waits_for_remaining_local_materials(self):
+        self.reserve()
+        payload, document = self.schedule_payload(("1",))
+        result = self.service.scheduled_receipt(payload, "token")
+        self.assertEqual(result["batch"]["studio"]["verifiedCount"], 1)
+        self.assert_preserved()
+
+    def test_schedule_can_verify_a_compressed_copy_without_changing_original_hash(self):
+        self.reserve()
+        payload, document = self.schedule_payload()
+        for item in document["files"]:
+            item["sha256"] = "c" * 64
+        result = self.service.scheduled_receipt(payload, "token")
+        self.assertEqual(result["batch"]["status"], "completed")
+        self.assertFalse(any(path.exists() for path in self.paths))
+
     def discard(self, ids, token="test-token"):
         return self.service.discard({"batchId": self.batch["id"],
                                      "collectorId": self.service.collector_id, "items": ids, "confirmed": True}, token)

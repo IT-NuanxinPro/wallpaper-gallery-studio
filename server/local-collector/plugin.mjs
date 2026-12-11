@@ -21,7 +21,7 @@ export function isLocalCollectorRequest(req) {
   }
 }
 
-export function createBridgeProcess({ project, python, spawnImpl = spawn, timeout = 12000 }) {
+export function createBridgeProcess({ project, python, imageServiceUrl = '', spawnImpl = spawn, timeout = 12000 }) {
   const secret = randomBytes(32).toString('hex')
   let child
   let pending
@@ -41,7 +41,7 @@ export function createBridgeProcess({ project, python, spawnImpl = spawn, timeou
     pending = new Promise((accept, reject) => {
       const process = spawnImpl(executable, ['-u', fileURLToPath(new URL('./bridge.py', import.meta.url)), '--project', resolve(project), '--port', '0'], {
         stdio: ['ignore', 'pipe', 'pipe'],
-        env: { PATH: globalThis.process.env.PATH, HOME: globalThis.process.env.HOME, LANG: 'en_US.UTF-8', STUDIO_COLLECTOR_SECRET: secret }
+        env: { PATH: globalThis.process.env.PATH, HOME: globalThis.process.env.HOME, LANG: 'en_US.UTF-8', STUDIO_COLLECTOR_SECRET: secret, STUDIO_IMAGE_SERVICE_URL: imageServiceUrl }
       })
       child = process
       let ready = false
@@ -85,12 +85,12 @@ export function createBridgeProcess({ project, python, spawnImpl = spawn, timeou
   return { start, stop }
 }
 
-export function localCollectorPlugin({ project, python } = {}) {
+export function localCollectorPlugin({ project, python, imageServiceUrl } = {}) {
   return {
     name: 'studio-local-collector',
     apply: 'serve',
     configureServer(server) {
-      const bridge = createBridgeProcess({ project, python })
+      const bridge = createBridgeProcess({ project, python, imageServiceUrl })
       const stop = () => bridge.stop()
       server.httpServer?.once('close', stop)
       const sendError = (res, status, message) => {
@@ -102,7 +102,7 @@ export function localCollectorPlugin({ project, python } = {}) {
         if (!req.url?.startsWith(PREFIX + '/')) return next()
         if (!isLocalCollectorRequest(req)) return sendError(res, 403, '素材采集仅允许本机工作台访问')
         const suffix = req.url.slice(PREFIX.length)
-        if (!/^\/(health|platforms|sources|status|files|runs|batches(?:\/(?:create|receipt|clean|import|discard|items\/delete))?|image|thumbnail|start|stop)(?:\?|$)/.test(suffix))
+        if (!/^\/(health|platforms|sources|status|files|runs|batches(?:\/(?:create|receipt|scheduled-receipt|clean|import|discard|items\/delete))?|image|thumbnail|start|stop)(?:\?|$)/.test(suffix))
           return sendError(res, 404, '本地接口不存在')
         if (Number(req.headers['content-length'] || 0) > 1048576) return sendError(res, 413, '请求内容过大')
         try {

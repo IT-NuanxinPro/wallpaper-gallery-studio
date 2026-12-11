@@ -15,7 +15,9 @@
       @retry="$emit('retry')"
       @clear="handleClear"
       @upload="$emit('upload')"
-    />
+    >
+      <template #schedule><slot name="schedule" /></template>
+    </UploadHeader>
 
     <div class="upload-panel__main">
       <UploadDropzone

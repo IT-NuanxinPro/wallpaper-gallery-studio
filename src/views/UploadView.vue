@@ -81,7 +81,16 @@
             @retry-metadata="handleRetryMetadata"
             @apply-all-ai="handleApplyAllAi"
             @edit-ai="handleEditAI"
-          />
+          >
+            <template v-if="scheduleEnabled && authStore.canUpload" #schedule>
+              <ScheduleLauncher
+                :files="uploadStore.pendingFiles"
+                :disabled="uploading || uploadStore.aiAnalyzing"
+                @frozen="handleScheduleFrozen"
+                @busy="handleScheduleBusy"
+              />
+            </template>
+          </UploadPanel>
         </div>
 
         <aside ref="sidebarRef" class="upload-view__sidebar" data-scroll-region>
@@ -258,6 +267,26 @@ import { useWorkflowStore } from '@/stores/workflow'
 import { debounce } from '@/utils/debounce'
 import { useAiConfigurationGuard } from '@/composables/useAiConfigurationGuard'
 import { detectBatchImageTypes, getDetectionStats } from '@/utils/image-detector'
+import { isImageScheduleEnabled } from '@/features/image-schedule/domain'
+import { useUploadSessionStore } from '@/stores/upload-session'
+import { previewManager } from '@/utils/previewManager'
+
+const scheduleEnabled = isImageScheduleEnabled()
+const ScheduleLauncher = scheduleEnabled
+  ? defineAsyncComponent(() => import('@/features/image-schedule/ScheduleLauncher.vue'))
+  : null
+const scheduleBusy = ref(false)
+const uploadSession = useUploadSessionStore()
+function handleScheduleBusy(busy) {
+  scheduleBusy.value = busy
+  uploadSession.uploading = busy
+}
+function handleScheduleFrozen(ids) {
+  // 预约原图已独立持久化，移出即时上传清单不产生本地丢弃/成功删除回执。
+  uploadSession.removeFiles(ids)
+  previewManager.revokePreviews(ids)
+  if (ids.includes(previewFile.value?.id)) previewFile.value = null
+}
 
 const { requireAiConfiguration } = useAiConfigurationGuard()
 const configStore = useConfigStore()
@@ -266,7 +295,7 @@ const authStore = useAuthStore()
 const workflowStore = useWorkflowStore()
 
 onBeforeRouteLeave(() => {
-  if (uploadStore.uploading || uploadStore.metadataStatus === 'uploading') {
+  if (uploadStore.uploading || uploadStore.metadataStatus === 'uploading' || scheduleBusy.value) {
     ElMessage.warning('图片正在提交，请完成后再切换页面或仓库')
     return false
   }
@@ -304,7 +333,7 @@ const deleteTarget = reactive({ data: null, hasSubDirs: false, hasImages: false 
 
 const stats = reactive({ desktop: 0, mobile: 0, avatar: 0, total: 0 })
 
-const uploading = computed(() => uploadStore.uploading)
+const uploading = computed(() => uploadStore.uploading || scheduleBusy.value)
 const rateLimit = computed(() => uploadStore.getRateLimit())
 const quotaPercent = computed(() =>
   Math.round((rateLimit.value.remaining / rateLimit.value.limit) * 100)

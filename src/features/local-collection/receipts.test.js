@@ -31,6 +31,36 @@ const storage = () => {
   }
 }
 describe('本地上传回执', () => {
+  it('预约必须完成云端校验才加入独立回执队列，刷新可恢复且不保存令牌', async () => {
+    const cache = storage()
+    const api = {
+      health: async () => ({ collectorId: 'local' }),
+      scheduledReceipt: vi.fn(async () => ({ ok: true }))
+    }
+    const queue = createReceiptQueue({ storage: cache, api })
+    const batch = { id: 'cloud-batch', repository: file.uploadedRepository, files: [file] }
+    expect(queue.enqueueScheduled(batch)).toBe(0)
+    batch.verifiedAt = '2026-12-11T01:00:00Z'
+    expect(queue.enqueueScheduled(batch)).toBe(1)
+    queue.enqueueScheduled(batch)
+    expect(queue.pending()).toBe(1)
+    const restored = createReceiptQueue({ storage: cache, api })
+    expect(await restored.flush({ token: 'temporary-secret' })).toEqual({
+      pending: 0,
+      synced: 1,
+      errors: []
+    })
+    expect(api.scheduledReceipt).toHaveBeenCalledExactlyOnceWith(
+      {
+        batchId: 'batch',
+        collectorId: 'local',
+        scheduledBatchId: 'cloud-batch',
+        repository: file.uploadedRepository
+      },
+      'temporary-secret'
+    )
+    expect(JSON.stringify(cache.data)).not.toContain('temporary-secret')
+  })
   it('未登录或连接了其他采集目录时保留本次删除待办，不误报已删除', async () => {
     const removed = { ...file, status: 'pending', uploadedPath: null }
     const queue = createReceiptQueue({

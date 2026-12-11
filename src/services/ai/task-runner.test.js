@@ -112,10 +112,10 @@ describe('图片 AI 并发队列', () => {
     const pending = resumeAiTaskQueue()
     const settled = pending.catch(error => error)
     try {
-      await vi.waitFor(() => expect(analyzeImage).toHaveBeenCalledTimes(3))
+      await vi.waitFor(() => expect(analyzeImage).toHaveBeenCalledTimes(5))
       await store.removeTask(store.tasks[0].id)
       gates[0].resolve()
-      await vi.waitFor(() => expect(store.activeTasks).toHaveLength(3))
+      await vi.waitFor(() => expect(store.activeTasks).toHaveLength(5))
       expect(resumeAiTaskQueue()).toBe(pending)
     } finally {
       gates.forEach(gate => gate.resolve())
@@ -139,7 +139,7 @@ describe('图片 AI 并发队列', () => {
     const previous = state.credentials
     const pending = resumeAiTaskQueue()
     try {
-      await vi.waitFor(() => expect(analyzeImage).toHaveBeenCalledTimes(3))
+      await vi.waitFor(() => expect(analyzeImage).toHaveBeenCalledTimes(5))
     } finally {
       state.credentials = { apiKey: '' }
       previous.controller.abort()
@@ -173,7 +173,7 @@ describe('图片 AI 并发队列', () => {
   it.each([undefined, 4, 5])('按并发设置 %s 调度，完成一张即补位且不会重复执行', async limit => {
     const store = useAiTasksStore()
     if (limit !== undefined) store.concurrency = limit
-    const expectedLimit = limit ?? 3
+    const expectedLimit = limit ?? 5
     const gates = []
     for (let index = 0; index < 8; index++) {
       await queueTask(`file-${index}`)

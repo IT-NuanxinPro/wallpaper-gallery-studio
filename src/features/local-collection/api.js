@@ -46,6 +46,7 @@ export function createCollectorApi({ fetchImpl = (...args) => fetch(...args) } =
     stop: () => request('/stop', { body: {} }),
     createBatch: body => request('/batches/create', { body }),
     receipt: (body, token) => request('/batches/receipt', { body, token }),
+    scheduledReceipt: (body, token) => request('/batches/scheduled-receipt', { body, token }),
     deleteItems: body => request('/batches/items/delete', { body }),
     discard: (body, token) => request('/batches/discard', { body, token }),
     clean: (body, token) => request('/batches/clean', { body, token }),

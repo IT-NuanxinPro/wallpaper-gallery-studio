@@ -4,6 +4,8 @@ compatibility_date = "2026-11-12"
 workers_dev = true
 
 [vars]
+IMAGE_SCHEDULE_ENABLED = "false"
+IMAGE_BRANCH = "main"
 GITHUB_OWNER = "IT-NuanxinPro"
 IMAGE_REPO = "nuanXinProPic"
 WORKFLOW_REPO = "wallpaper-gallery-workflow"

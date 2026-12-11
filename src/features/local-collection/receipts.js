@@ -66,6 +66,28 @@ export function createReceiptQueue({
     }
     return count
   }
+  function enqueueScheduled(batch) {
+    if (!batch.verifiedAt || batch.status === 'cancelled') return 0
+    const groups = new Map()
+    for (const { localSource: source } of batch.files) {
+      if (!source) continue
+      const key =
+        PREFIX +
+        'scheduled:' +
+        encodeURIComponent(JSON.stringify([batch.id, source.collectorId, source.batchId]))
+      groups.set(key, {
+        batchId: source.batchId,
+        collectorId: source.collectorId,
+        scheduledBatchId: batch.id,
+        repository: batch.repository
+      })
+    }
+    for (const [key, body] of groups) {
+      storage.setItem(key, JSON.stringify(body))
+      memory.set(key, body)
+    }
+    return groups.size
+  }
   function discard(files) {
     let count = 0
     for (const file of files) {
@@ -131,6 +153,7 @@ export function createReceiptQueue({
         attempted.add(key)
         try {
           if (key.startsWith(PREFIX + 'discard:')) await api.discard(body, token)
+          else if (key.startsWith(PREFIX + 'scheduled:')) await api.scheduledReceipt(body, token)
           else await api.receipt(body, token)
           storage.removeItem(key)
           memory.delete(key)
@@ -145,7 +168,14 @@ export function createReceiptQueue({
     })
     return flushing
   }
-  return { enqueue, discard, pendingDiscards, flush, pending: () => entries().size }
+  return {
+    enqueue,
+    enqueueScheduled,
+    discard,
+    pendingDiscards,
+    flush,
+    pending: () => entries().size
+  }
 }
 let queue
 function sharedQueue() {
@@ -153,6 +183,9 @@ function sharedQueue() {
 }
 export function queueCollectorReceipts(files, metadata) {
   return sharedQueue().enqueue(files, metadata)
+}
+export function queueCollectorScheduledReceipts(batch) {
+  return sharedQueue().enqueueScheduled(batch)
 }
 export function flushCollectorReceipts(options) {
   return sharedQueue().flush(options)

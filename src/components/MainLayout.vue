@@ -151,7 +151,8 @@ import {
   Picture,
   FolderOpened,
   Cpu,
-  Key
+  Key,
+  Calendar
 } from '@element-plus/icons-vue'
 import { ElMessageBox, ElMessage } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
@@ -159,6 +160,7 @@ import { useCredentialsStore } from '@/stores/credentials'
 import { useUploadSessionStore } from '@/stores/upload-session'
 import { hasPendingRepositoryWrites } from '@/utils/repository-switch'
 import { isLocalCollectionEnabled } from '@/features/local-collection/availability'
+import { isImageScheduleEnabled } from '@/features/image-schedule/domain'
 
 const router = useRouter()
 const route = useRoute()
@@ -176,6 +178,9 @@ const navItems = [
     ? [{ path: '/local-collection', label: '素材采集', shortLabel: '采集', icon: FolderOpened }]
     : []),
   { path: '/upload', label: '图片上传', shortLabel: '图片', icon: Picture },
+  ...(isImageScheduleEnabled()
+    ? [{ path: '/image-schedule', label: '图片排期', shortLabel: '排期', icon: Calendar }]
+    : []),
   { path: '/video-upload', label: '视频工作台', shortLabel: '视频', icon: VideoCamera },
   { path: '/ai-assistant', label: 'AI 工坊', shortLabel: '工坊', icon: Cpu },
   { path: '/history', label: '上传历史', shortLabel: '历史', icon: Clock }

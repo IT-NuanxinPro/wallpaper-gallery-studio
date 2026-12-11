@@ -3,6 +3,7 @@
     <div class="upload-header__top">
       <span class="upload-header__label">AI 图片上传</span>
       <div class="upload-header__actions">
+        <slot name="schedule" />
         <Transition name="studio-feedback">
           <div v-if="filesCount > 0" class="upload-header__stats">
             <span class="upload-header__count"

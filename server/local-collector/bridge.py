@@ -84,6 +84,26 @@ class GitHubReader:
         except Exception as error:
             raise BridgeError("REMOTE_FAILED", "远端文件核验失败，请检查授权与网络", 502) from error
 
+    def scheduled(self, repo, batch_id):
+        base = os.environ.get("STUDIO_IMAGE_SERVICE_URL", "").strip().rstrip("/")
+        url = urlparse(base)
+        require(url.hostname and not (url.username or url.password or url.query or url.fragment)
+                and (url.scheme == "https" or (url.scheme == "http" and url.hostname in ("localhost", "127.0.0.1", "::1"))),
+                "SERVICE_NOT_CONFIGURED", "请配置可信的图片预约服务地址并重启工作台", 409)
+        require(isinstance(batch_id, str) and bool(re.fullmatch(r"[A-Za-z0-9-]{1,100}", batch_id)))
+        request = urllib.request.Request(f"{base}/image/batches/{batch_id}/receipt?{urlencode(repo)}", headers={
+            "Authorization": "Bearer " + self.token, "User-Agent": "wallpaper-studio-local-collector",
+        })
+        try:
+            with urllib.request.build_opener(NoRedirect()).open(request, timeout=30) as response:
+                data = response.read(1024 * 1024 + 1)
+                require(response.status == 200 and len(data) <= 1024 * 1024, "REMOTE_FAILED", "云端暂存核验失败", 502)
+                return json.loads(data)
+        except BridgeError:
+            raise
+        except Exception as error:
+            raise BridgeError("REMOTE_FAILED", "云端暂存尚未核验或不可用，本地素材已保留", 502) from error
+
 
 def load_collector(project):
     project = Path(project).expanduser().resolve()
@@ -290,6 +310,22 @@ class CollectorBridge:
             source = source_items.get(item_id)
             require(source is not None and receipt["sourceSha256"] == source["sha256"],
                     "SOURCE_MISMATCH", "回执与原始素材不一致", 409)
+            expected = {"collectorId": self.collector_id, "batchId": batch["id"],
+                        "sourceItemId": item_id, "sha256": source["sha256"]}
+            if receipt.get("scheduledBatchId"):
+                cloud_id = receipt["scheduledBatchId"]
+                if cloud_id not in metadata_cache:
+                    metadata_cache[cloud_id] = reader.scheduled(repo, cloud_id)
+                document = metadata_cache[cloud_id]
+                require(isinstance(document, dict) and document.get("id") == cloud_id
+                        and document.get("repository") == repo and document.get("verifiedAt")
+                        and isinstance(document.get("files"), list),
+                        "STAGING_INVALID", "云端暂存回执未完成核验或仓库不匹配", 409)
+                matches = [item for item in document["files"] if isinstance(item, dict)
+                           and item.get("localSource") == expected and item.get("id") == receipt["fileId"]]
+                require(len(matches) == 1 and matches[0].get("sha256") == receipt["uploadedSha256"],
+                        "STAGING_MISMATCH", "云端暂存图片与本地素材不一致", 409)
+                continue
             metadata = receipt["metadata"]
             cache_key = (metadata["path"], metadata["commitSha"])
             if cache_key not in metadata_cache:
@@ -302,8 +338,6 @@ class CollectorBridge:
                 if document.get("targetRepo") is not None:
                     require(document["targetRepo"] == repo, "REPOSITORY_MISMATCH", "远端元数据仓库不匹配", 409)
                 metadata_cache[cache_key] = document
-            expected = {"collectorId": self.collector_id, "batchId": batch["id"],
-                        "sourceItemId": item_id, "sha256": source["sha256"]}
             matches = [item for item in metadata_cache[cache_key]["images"]
                        if isinstance(item, dict) and item.get("relativePath") == receipt["uploadedPath"]
                        and item.get("localSource") == expected]
@@ -349,6 +383,41 @@ class CollectorBridge:
             reader = self.reader_factory(token)
             self.verify(batch, repo, receipts, reader)
             studio["repository"] = repo
+            studio["receipts"].update(receipts)
+            self.progress(batch)
+            self.save(batch)
+            if studio["autoCleanup"] and studio["readyToClean"]:
+                return self._clean(batch, reader)
+            return {"ok": True, "batch": batch}
+
+    def scheduled_receipt(self, request, token):
+        with self.lock:
+            batch = self.progress(self.load(request.get("batchId")))
+            require(request.get("collectorId") == self.collector_id, "COLLECTOR_MISMATCH", "采集器标识不匹配", 409)
+            repo = repository(request.get("repository"))
+            studio = batch["studio"]
+            require(studio["repository"] == repo, "REPOSITORY_MISMATCH", "批次关联仓库或分支不匹配", 409)
+            if batch["status"] == "completed":
+                return {"ok": True, "batch": batch}
+            require(batch["status"] in ("ready", "cleanup_failed", "uploaded_cleanup_pending"), "INVALID_BATCH_STATE", "当前批次不能接收回执", 409)
+            cloud_id = request.get("scheduledBatchId")
+            require(isinstance(cloud_id, str) and bool(re.fullmatch(r"[A-Za-z0-9-]{1,100}", cloud_id)))
+            reader = self.reader_factory(token)
+            document = reader.scheduled(repo, cloud_id)
+            require(isinstance(document, dict) and document.get("id") == cloud_id and document.get("repository") == repo
+                    and document.get("verifiedAt") and isinstance(document.get("files"), list),
+                    "STAGING_INVALID", "云端暂存尚未核验或仓库不匹配", 409)
+            self.reconcile(batch)
+            receipts = {}
+            for source in batch["items"]:
+                expected = {"collectorId": self.collector_id, "batchId": batch["id"],
+                            "sourceItemId": source["sourceItemId"], "sha256": source["sha256"]}
+                matches = [item for item in document["files"] if isinstance(item, dict) and item.get("localSource") == expected]
+                if not matches:
+                    continue
+                require(len(matches) == 1 and re.fullmatch(r"[a-f0-9]{64}", matches[0].get("sha256", "")), "STAGING_MISMATCH", "暂存图片哈希无效", 409)
+                receipts[source["sourceItemId"]] = {"sourceSha256": source["sha256"], "uploadedSha256": matches[0]["sha256"],
+                                                    "scheduledBatchId": cloud_id, "fileId": matches[0]["id"]}
             studio["receipts"].update(receipts)
             self.progress(batch)
             self.save(batch)
@@ -415,7 +484,8 @@ class CollectorBridge:
         if batch["status"] == "uploaded_cleanup_pending":
             batch["status"] = "cleanup_failed"
             self.save(batch)
-        batch["studio"]["cleanupMode"] = "manual" if manual else "after_upload"
+        batch["studio"]["cleanupMode"] = "manual" if manual else (
+            "after_staging" if any(item.get("scheduledBatchId") for item in studio["receipts"].values()) else "after_upload")
         self.save(batch)
         result = self.module.UPLOAD_BATCHES.complete(self.root, batch["id"], confirmed=True)
         self.progress(result["batch"])
@@ -500,12 +570,14 @@ def make_handler(bridge, secret):
                     with bridge.lock:
                         base.do_POST(self)
                     return
-                require(path in ("/batches/receipt", "/batches/clean", "/batches/import", "/batches/discard", "/batches/items/delete"), "NOT_FOUND", "接口不存在", 404)
+                require(path in ("/batches/receipt", "/batches/scheduled-receipt", "/batches/clean", "/batches/import", "/batches/discard", "/batches/items/delete"), "NOT_FOUND", "接口不存在", 404)
                 request = self._read_json()
                 if path == "/batches/import":
                     result = bridge.reserve_import(request)
                 elif path == "/batches/receipt":
                     result = bridge.receipt(request, self.headers.get("X-GitHub-Token", ""))
+                elif path == "/batches/scheduled-receipt":
+                    result = bridge.scheduled_receipt(request, self.headers.get("X-GitHub-Token", ""))
                 elif path == "/batches/discard":
                     result = bridge.discard(request, self.headers.get("X-GitHub-Token", ""))
                 elif path == "/batches/items/delete":

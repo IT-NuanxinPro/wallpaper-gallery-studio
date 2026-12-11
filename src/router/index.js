@@ -2,9 +2,20 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useConfigStore } from '@/stores/config'
 import { isLocalCollectionEnabled } from '@/features/local-collection/availability'
+import { isImageScheduleEnabled } from '@/features/image-schedule/domain'
 
 // 路由配置
 const routes = [
+  ...(isImageScheduleEnabled()
+    ? [
+        {
+          path: '/image-schedule',
+          name: 'ImageSchedule',
+          component: () => import('@/features/image-schedule/ImageScheduleView.vue'),
+          meta: { requiresAuth: true }
+        }
+      ]
+    : []),
   ...(import.meta.env.DEV && isLocalCollectionEnabled()
     ? [
         {

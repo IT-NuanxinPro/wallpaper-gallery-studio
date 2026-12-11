@@ -5,15 +5,20 @@ import { authorize, serviceAuthorized, dispatch, githubRequest } from './auth.mj
 import { publicApi } from './public-api.mjs'
 import { internalApi } from './internal-api.mjs'
 import { maintainTasks } from './maintenance.mjs'
+import { imageEnabled } from '../image/domain.mjs'
+import { imagePublicApi, imageInternalApi, dispatchImages } from '../image/api.mjs'
+import { maintainImages } from '../image/maintenance.mjs'
 
 async function readBody(request) {
   if (!request.body) return {}
+  const imageManifest = request.method === 'POST' && new URL(request.url).pathname.replace(/\/$/, '') === '/image/batches'
+  const limit = imageManifest ? 4 * 1024 * 1024 : 262144
   const reader = request.body.getReader(); const chunks = []; let size = 0
   while (true) {
     const next = await reader.read()
     if (next.done) break
     size += next.value.byteLength
-    if (size > 262144) { await reader.cancel(); throw new HttpError(413, 'BODY_TOO_LARGE', '控制请求过大，请直接上传R2') }
+    if (size > limit) { await reader.cancel(); throw new HttpError(413, 'BODY_TOO_LARGE', imageManifest ? '预约清单超过4 MiB，请缩减单批图片数量或审核内容' : '控制请求过大，请直接上传R2') }
     chunks.push(next.value)
   }
   const bytes = new Uint8Array(size); let offset = 0
@@ -63,9 +68,20 @@ export function createVideoWorker({ githubFetch = fetch, storageFactory = env =>
         let value
         if (path.startsWith('/internal/')) {
           ensure(serviceAuthorized(request, env), '内部服务未授权', 401, 'UNAUTHORIZED')
-          value = await internalApi({ request, path, body, store, storage, present })
+          if (path.startsWith('/internal/image/')) {
+            ensure(imageEnabled(env), '图片预约尚未启用', 404, 'NOT_FOUND')
+            value = await imageInternalApi({ request, path, body, env, storage, now })
+          } else value = await internalApi({ request, path, body, store, storage, present })
         } else {
           const owner = await authorize(request, env, githubFetch)
+          if (path.startsWith('/image/')) {
+            ensure(imageEnabled(env), '图片预约尚未启用', 404, 'NOT_FOUND')
+            const wake = () => { const pending = dispatchImages(env, githubFetch).catch(() => {}); if (ctx?.waitUntil) ctx.waitUntil(pending) }
+            value = await imagePublicApi({ request, path, body, owner, env, storage, now, wake })
+            const status = value?._httpStatus || 200
+            if (value) delete value._httpStatus
+            return Response.json(value, { status, headers })
+          }
           if (path === '/video/topics' && request.method === 'GET') {
             const metadata = await githubRequest(env, `/repos/${env.GITHUB_OWNER}/${env.IMAGE_REPO}/contents/metadata/video.json`, {}, request.headers.get('Authorization').slice(7), githubFetch)
             ensure(metadata.encoding === 'base64' && typeof metadata.content === 'string', '视频分类元数据读取失败', 502)
@@ -89,7 +105,7 @@ export function createVideoWorker({ githubFetch = fetch, storageFactory = env =>
       }
     },
     async scheduled(controller, env, ctx) {
-      const run = maintainTasks(env, { storage: storageFactory(env), now, githubFetch })
+      const run = Promise.all([maintainTasks(env, { storage: storageFactory(env), now, githubFetch }), ...(imageEnabled(env) ? [maintainImages(env, { storage: storageFactory(env), now, githubFetch })] : [])])
       if (ctx?.waitUntil) ctx.waitUntil(run)
       else await run
     }

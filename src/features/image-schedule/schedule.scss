@@ -1,0 +1,219 @@
+.schedule-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 15px;
+  border: 1px solid var(--studio-border);
+  border-radius: 999px;
+  background: var(--studio-raised);
+  color: var(--studio-text);
+  font: inherit;
+  font-size: 13px;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
+  &:hover:not(:disabled) {
+    border-color: var(--studio-accent);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--studio-accent);
+    outline-offset: 3px;
+  }
+  &:disabled {
+    opacity: 0.5;
+    cursor: wait;
+  }
+  &--primary {
+    background: var(--studio-accent);
+    color: #101820;
+    border-color: transparent;
+  }
+}
+.image-schedule-dialog .el-dialog__footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.schedule-dialog {
+  display: grid;
+  gap: 20px;
+  color: var(--studio-text);
+  &__hint {
+    margin: 0;
+    color: var(--studio-muted);
+    font-size: 13px;
+    line-height: 1.7;
+  }
+  &__files {
+    max-height: 210px;
+    overflow-y: auto;
+  }
+  &__file {
+    display: grid;
+    gap: 4px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--studio-border);
+  }
+  &__file span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  &__file small {
+    color: var(--studio-muted);
+  }
+  &__field {
+    display: grid;
+    gap: 8px;
+    font-size: 13px;
+  }
+  &__field .el-date-editor {
+    width: 100%;
+  }
+  &__review {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    font-size: 13px;
+    line-height: 1.6;
+    cursor: pointer;
+  }
+  &__review input {
+    accent-color: var(--studio-accent);
+    width: 17px;
+    height: 17px;
+  }
+  &__error {
+    margin: 0;
+    width: fit-content;
+    max-width: 100%;
+    padding: 8px 14px;
+    border-radius: 18px;
+    color: var(--el-color-danger-light-3, #f8a5a5);
+    background: rgba(225, 87, 87, 0.1);
+    font-size: 13px;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+  }
+}
+.image-schedule {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  &__header,
+  &__row-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 18px;
+  }
+  &__header h1 {
+    margin: 0;
+    color: var(--studio-text);
+    font-size: 26px;
+  }
+  &__header p,
+  &__row-head p {
+    margin: 8px 0 0;
+    color: var(--studio-muted);
+    font-size: 13px;
+  }
+  &__actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  &__list {
+    overflow-y: auto;
+    min-height: 0;
+    flex: 1;
+    padding-right: 6px;
+  }
+  &__row {
+    padding: 22px 0;
+    border-bottom: 1px solid var(--studio-border);
+    display: grid;
+    gap: 14px;
+  }
+  &__row-head {
+    align-items: flex-start;
+  }
+  &__row-head h2 {
+    margin: 0;
+    color: var(--studio-text);
+    font-size: 16px;
+    font-weight: 600;
+  }
+  &__row-head h2 small {
+    display: block;
+    max-width: min(48vw, 600px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--studio-muted);
+    margin-top: 6px;
+  }
+  &__status {
+    flex-shrink: 0;
+    font-size: 12px;
+    border: 1px solid var(--studio-border);
+    border-radius: 999px;
+    padding: 5px 11px;
+    color: var(--studio-muted);
+  }
+  &__status[data-status='scheduled'],
+  &__status[data-status='published'] {
+    color: var(--studio-accent);
+    border-color: var(--studio-accent);
+  }
+  &__status[data-status='failed'] {
+    color: var(--el-color-danger-light-3, #f8a5a5);
+  }
+  &__hint {
+    margin: 0;
+    font-size: 13px;
+    color: var(--studio-muted);
+    line-height: 1.6;
+  }
+  &__progress {
+    margin: 0;
+    font-size: 13px;
+    color: var(--studio-accent);
+    font-variant-numeric: tabular-nums;
+  }
+  &__empty {
+    padding: 64px 20px;
+    text-align: center;
+    color: var(--studio-muted);
+    font-size: 14px;
+    line-height: 1.8;
+  }
+  &__empty h2 {
+    margin: 0;
+    color: var(--studio-text);
+    font-size: 18px;
+  }
+  @media (max-width: 640px) {
+    &__header {
+      align-items: flex-start;
+      flex-direction: column;
+      gap: 14px;
+    }
+    &__header h1 {
+      font-size: 24px;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .schedule-button {
+    transition: none;
+  }
+}
