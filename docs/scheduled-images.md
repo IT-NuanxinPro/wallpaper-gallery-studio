@@ -1,6 +1,10 @@
 # 图片按批次预约发布
 
-2026-12-11：本地实现与模拟集成已完成；尚未提交、推送、迁移生产 D1 或部署。大型本地图床未读取或修改。
+2026-12-12：已获授权提交并上线。Studio `8bf2787`、工作流 `e7e70f7`、网站 `8e7f723` 已推送；图床兼容补丁提交为 `26c3161`，仅使用临时脚本检出目录，未读取或修改大型本地图床。
+
+生产 D1 已应用 `0002_scheduled_image_batches.sql`。Worker 版本为 `8643257f-26b5-48a2-90f0-c7a8104172b6`，保留原视频 Secrets 与资源绑定，图片开关已开启。工作流仓库同名开关和 Studio Pages 的 `VITE_IMAGE_SCHEDULE_ENABLED` 已开启。Studio 生产部署 `9f94ae17-90ab-4ef3-90e8-7e3d780dc0ec`、网站部署 Actions `48758823256` 均成功；网站 Pages ID 为 `9aaa4b5d-7515-4994-8be8-fc931fd11762`。
+
+真实私有暂存验收：批次 `9c9bc169-6615-4285-b889-c1899cac59ad` 上传 295 字节 PNG，Actions `48926237910` 完成解码、SHA-256、160×90 尺寸和衍生图校验。可信回执、改期与取消均成功；最终为 `cancelled`，没有 `publishedAt` 或正式目录提交，图床 HEAD 保持 `26c3161`。私有测试素材按七天终态保留规则清理。正式内容发布仍需以用户下一批审核完成的图片验收，未把测试图片写入公开网站。
 
 ## 操作
 
@@ -14,7 +18,7 @@
 
 ## 部署顺序
 
-以下均为待授权生产操作，不是本轮执行记录。
+以下为后续增量部署顺序；本次结果见文首。
 
 1. 保持三个功能开关关闭，确认即时图片、视频及手动全量同步没有正在执行的发布任务。
 2. 在小型临时目录或远端 Git API 应用工作流仓库 `docs/scheduled-images/image-repository-compat.patch`。重新核对基准 SHA；不拉取本地图床。补丁保留批次字段、独立新增统计，并将每日 Bing 同步限定在 Bing 数据。
@@ -37,7 +41,7 @@
 
 ## 验证
 
-本轮结果：Studio 356 项通过；图片/视频 Worker 63 项通过；工作流图片 30 项、视频 36 项、静态兼容 15 项通过；Gallery 799 项通过、7 项既有权限集成测试跳过；本地采集 Python 45 项、图床补丁 8 项通过。两前端构建通过，修改文件静态检查与差异检查通过。构建保留现有大包/静态动态混用提示；未执行生产 R2/GitHub/Pages 发布。
+本轮结果：Studio 356 项通过；图片/视频 Worker 63 项通过；工作流图片 30 项、视频 36 项、静态兼容 15 项通过；Gallery 799 项通过、7 项既有权限集成测试跳过；本地采集 Python 45 项、图床补丁 8 项通过。两前端构建通过，修改文件静态检查与差异检查通过。构建保留现有大包/静态动态混用提示；生产私有暂存及部署结果见文首。
 
 - Studio：`npm test`；Worker：`node --experimental-sqlite --test worker/image/tests/*.test.mjs worker/video/tests/*.test.mjs`。
 - 本地采集：在 `server/local-collector` 运行 `WALLPAPER_COLLECTOR_TEST_DIR=<采集源码目录> python3 -m unittest test_bridge`，测试只操作临时素材。
