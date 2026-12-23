@@ -588,9 +588,9 @@ onUnmounted(() => {
     gap: 6px 10px;
     margin-bottom: 14px;
     font-size: 11px;
-    color: $gray-400;
+    color: var(--studio-muted, #a1a6b0);
     a {
-      color: $primary-start;
+      color: var(--studio-accent, #a8c7fa);
       overflow-wrap: anywhere;
       text-decoration: none;
     }
@@ -625,11 +625,11 @@ onUnmounted(() => {
     gap: $spacing-2;
     font-size: $font-size-sm;
     font-weight: 600;
-    color: $white;
+    color: var(--studio-text, #f3f4f6);
     line-height: 1;
 
     .el-icon {
-      color: $primary-start;
+      color: var(--studio-accent, #a8c7fa);
     }
   }
 
@@ -639,16 +639,18 @@ onUnmounted(() => {
     display: flex;
     align-items: center;
     justify-content: center;
-    background: rgba(255, 255, 255, 0.05);
-    border: none;
+    background: var(--studio-raised, #22252a);
+    border: 1px solid var(--studio-border, #30343b);
     border-radius: $radius-md;
-    color: $gray-400;
+    color: var(--studio-muted, #a1a6b0);
     cursor: pointer;
-    transition: all $duration-normal;
+    transition:
+      background-color 160ms var(--studio-ease-out),
+      color 160ms var(--studio-ease-out);
 
     &:hover:not(:disabled) {
-      background: rgba(255, 255, 255, 0.1);
-      color: $white;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--studio-text, #f3f4f6);
     }
 
     &:disabled {
@@ -664,18 +666,21 @@ onUnmounted(() => {
     width: 28px;
     height: 28px;
     padding: 0;
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: var(--studio-raised, #22252a);
+    border: 1px solid var(--studio-border, #30343b);
     border-radius: 999px;
-    color: $gray-400;
+    color: var(--studio-muted, #a1a6b0);
     font-size: $font-size-xs;
     cursor: pointer;
-    transition: all $duration-normal;
+    transition:
+      background-color 160ms var(--studio-ease-out),
+      border-color 160ms var(--studio-ease-out),
+      color 160ms var(--studio-ease-out);
 
     &:hover {
       background: rgba(255, 255, 255, 0.08);
-      border-color: rgba(255, 255, 255, 0.14);
-      color: $white;
+      border-color: rgba(255, 255, 255, 0.16);
+      color: var(--studio-text, #f3f4f6);
     }
   }
 
@@ -690,7 +695,7 @@ onUnmounted(() => {
     min-height: 0;
     flex: 1;
     overflow: hidden;
-    transition: opacity 0.34s ease;
+    transition: opacity 220ms var(--studio-ease-out);
 
     &--hidden {
       opacity: 0;
@@ -724,7 +729,7 @@ onUnmounted(() => {
     align-items: center;
     justify-content: space-between;
     padding: $spacing-2 0;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    border-bottom: 1px solid var(--studio-border, #30343b);
 
     &:last-child {
       border-bottom: none;
@@ -732,13 +737,14 @@ onUnmounted(() => {
 
     &-label {
       font-size: $font-size-xs;
-      color: $gray-400;
+      color: var(--studio-muted, #a1a6b0);
     }
 
     &-value {
       font-size: $font-size-sm;
-      color: $white;
+      color: var(--studio-text, #f3f4f6);
       font-weight: 500;
+      font-variant-numeric: tabular-nums;
 
       &--success {
         color: $success;
@@ -749,15 +755,15 @@ onUnmounted(() => {
       }
 
       &--muted {
-        color: $gray-500;
+        color: var(--studio-muted, #a1a6b0);
       }
     }
   }
 
   &__progress {
     padding: $spacing-3;
-    background: rgba($primary-start, 0.08);
-    border: 1px solid rgba($primary-start, 0.2);
+    background: rgba(168, 199, 250, 0.08);
+    border: 1px solid rgba(168, 199, 250, 0.22);
     border-radius: 12px;
 
     &-header {
@@ -767,7 +773,7 @@ onUnmounted(() => {
       margin-bottom: $spacing-3;
       font-size: $font-size-sm;
       font-weight: 600;
-      color: $primary-start;
+      color: var(--studio-accent, #a8c7fa);
 
       .el-icon {
         font-size: 16px;
@@ -781,16 +787,18 @@ onUnmounted(() => {
       gap: $spacing-1;
       margin-top: $spacing-3;
       padding: $spacing-2;
-      background: rgba(255, 255, 255, 0.05);
+      background: var(--studio-raised, #22252a);
       border-radius: $radius-md;
       font-size: $font-size-xs;
-      color: $gray-400;
+      color: var(--studio-muted, #a1a6b0);
       text-decoration: none;
-      transition: all $duration-normal;
+      transition:
+        background-color 160ms var(--studio-ease-out),
+        color 160ms var(--studio-ease-out);
 
       &:hover {
         background: rgba(255, 255, 255, 0.1);
-        color: $white;
+        color: var(--studio-text, #f3f4f6);
       }
 
       .el-icon {
@@ -835,12 +843,12 @@ onUnmounted(() => {
 
     &--active {
       .workflow-panel__step-indicator {
-        background: $primary-start;
-        color: $white;
+        background: var(--studio-accent, #a8c7fa);
+        color: #111214;
       }
 
       .workflow-panel__step-text {
-        color: $primary-start;
+        color: var(--studio-accent, #a8c7fa);
         font-weight: 500;
       }
     }
@@ -975,35 +983,39 @@ onUnmounted(() => {
     justify-content: center;
     gap: $spacing-2;
     padding: $spacing-3;
-    background: var(--studio-accent);
-    color: #11151d;
+    background: var(--studio-accent, #a8c7fa);
+    color: #111214;
     border: none;
     border-radius: 12px;
-    color: $white;
     font-size: $font-size-sm;
     font-weight: 600;
     cursor: pointer;
-    transition: all $duration-normal;
+    transition:
+      transform 160ms var(--studio-ease-out),
+      filter 160ms var(--studio-ease-out),
+      opacity 160ms var(--studio-ease-out);
 
     &:hover:not(:disabled) {
       transform: translateY(-1px);
-      box-shadow: none;
+      filter: brightness(1.06);
     }
 
     &--disabled,
     &:disabled {
-      opacity: 0.5;
+      opacity: 0.55;
       cursor: not-allowed;
-      background: $gray-700;
+      background: var(--studio-raised, #22252a);
+      color: var(--studio-muted, #a1a6b0);
     }
 
     &--running {
       background: var(--el-color-warning);
+      color: #111214;
       cursor: not-allowed;
 
       &:hover {
         transform: none;
-        box-shadow: none;
+        filter: none;
       }
     }
   }
@@ -1019,10 +1031,13 @@ onUnmounted(() => {
     margin-top: $spacing-2;
     background: transparent;
     border-radius: $radius-md;
-    color: $gray-400;
+    color: var(--studio-muted, #a1a6b0);
     font-size: $font-size-xs;
     cursor: pointer;
-    transition: all $duration-normal;
+    transition:
+      background-color 160ms var(--studio-ease-out),
+      border-color 160ms var(--studio-ease-out),
+      color 160ms var(--studio-ease-out);
 
     &:disabled {
       opacity: 0.5;
@@ -1072,7 +1087,9 @@ onUnmounted(() => {
 
 .slide-enter-active,
 .slide-leave-active {
-  transition: all 0.3s ease;
+  transition:
+    opacity 220ms var(--studio-ease-out),
+    max-height 220ms var(--studio-ease-out);
 }
 
 .slide-enter-from,
@@ -1085,5 +1102,18 @@ onUnmounted(() => {
 .slide-enter-to,
 .slide-leave-from {
   max-height: 300px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workflow-panel__inner,
+  .workflow-panel__refresh,
+  .workflow-panel__collapse,
+  .workflow-panel__btn,
+  .workflow-panel__rollback-btn,
+  .workflow-panel__deploy-btn,
+  .slide-enter-active,
+  .slide-leave-active {
+    transition: none;
+  }
 }
 </style>

@@ -1,118 +1,115 @@
 <template>
-  <MainLayout>
-    <div ref="viewRef" class="settings-view">
-      <header class="settings-view__heading">
-        <h1>设置</h1>
-        <p>管理 AI 配置、仓库连接与账号权限。</p>
-      </header>
-      <div class="settings-view__body" data-scroll-region>
-        <div class="settings-view__container">
-          <CredentialsConfig class="settings-view__ai-config" />
+  <div ref="viewRef" class="settings-view">
+    <header class="settings-view__heading">
+      <h1>设置</h1>
+      <p>管理 AI 配置、仓库连接与账号权限。</p>
+    </header>
+    <div class="settings-view__body" data-scroll-region>
+      <div class="settings-view__container">
+        <CredentialsConfig class="settings-view__ai-config" />
 
-          <GlassCard id="repository-config" :hoverable="false" class="settings-view__card">
-            <div class="settings-view__header">
-              <h2 class="settings-view__title">仓库连接</h2>
+        <GlassCard id="repository-config" :hoverable="false" class="settings-view__card">
+          <div class="settings-view__header">
+            <h2 class="settings-view__title">仓库连接</h2>
+          </div>
+
+          <RepositoryConfigForm
+            v-model="formData"
+            :token="authStore.token"
+            :busy="validating"
+            submit-label="验证并保存"
+            @submit="handleSave"
+          />
+
+          <Transition name="studio-feedback">
+            <div v-if="validationResult" class="settings-view__result">
+              <el-alert
+                :title="validationResult.success ? '配置验证成功' : '配置验证失败'"
+                :type="validationResult.success ? 'success' : 'error'"
+                :description="validationResult.message"
+                show-icon
+                :closable="false"
+              />
+            </div>
+          </Transition>
+        </GlassCard>
+
+        <GlassCard :hoverable="false" class="settings-view__card settings-view__card--status">
+          <div class="settings-view__header">
+            <h2 class="settings-view__title">当前状态</h2>
+          </div>
+
+          <div class="settings-view__status">
+            <div v-if="authStore.isAuthenticated" class="settings-view__user">
+              <el-avatar :size="48" :src="authStore.user?.avatar_url" />
+              <div class="settings-view__user-info">
+                <span class="settings-view__user-name">{{
+                  authStore.user?.name || authStore.user?.login
+                }}</span>
+                <span class="settings-view__user-login">@{{ authStore.user?.login }}</span>
+              </div>
             </div>
 
-            <RepositoryConfigForm
-              v-model="formData"
-              :token="authStore.token"
-              :busy="validating"
-              submit-label="验证并保存"
-              @submit="handleSave"
-            />
-
-            <Transition name="studio-feedback">
-              <div v-if="validationResult" class="settings-view__result">
-                <el-alert
-                  :title="validationResult.success ? '配置验证成功' : '配置验证失败'"
-                  :type="validationResult.success ? 'success' : 'error'"
-                  :description="validationResult.message"
-                  show-icon
-                  :closable="false"
-                />
-              </div>
-            </Transition>
-          </GlassCard>
-
-          <GlassCard :hoverable="false" class="settings-view__card settings-view__card--status">
-            <div class="settings-view__header">
-              <h2 class="settings-view__title">当前状态</h2>
-            </div>
-
-            <div class="settings-view__status">
-              <div v-if="authStore.isAuthenticated" class="settings-view__user">
-                <el-avatar :size="48" :src="authStore.user?.avatar_url" />
-                <div class="settings-view__user-info">
-                  <span class="settings-view__user-name">{{
-                    authStore.user?.name || authStore.user?.login
-                  }}</span>
-                  <span class="settings-view__user-login">@{{ authStore.user?.login }}</span>
-                </div>
+            <div class="settings-view__status-list">
+              <div class="settings-view__status-item">
+                <span class="settings-view__status-label">登录状态</span>
+                <el-tag :type="authStore.isAuthenticated ? 'success' : 'danger'" size="small">
+                  {{ authStore.isAuthenticated ? '已登录' : '未登录' }}
+                </el-tag>
               </div>
 
-              <div class="settings-view__status-list">
-                <div class="settings-view__status-item">
-                  <span class="settings-view__status-label">登录状态</span>
-                  <el-tag :type="authStore.isAuthenticated ? 'success' : 'danger'" size="small">
-                    {{ authStore.isAuthenticated ? '已登录' : '未登录' }}
-                  </el-tag>
-                </div>
-
-                <div class="settings-view__status-item">
-                  <span class="settings-view__status-label">权限级别</span>
-                  <el-tag
-                    :type="authStore.permissionChecked ? permissionTagType : 'info'"
-                    size="small"
-                    class="settings-view__permission-tag"
-                  >
-                    {{ authStore.permissionChecked ? permissionLabel : '检查中...' }}
-                  </el-tag>
-                </div>
-
-                <div class="settings-view__status-item">
-                  <span class="settings-view__status-label">目标仓库</span>
-                  <a
-                    :href="repoUrl"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="settings-view__repo-link"
-                  >
-                    {{ configStore.config.owner }}/{{ configStore.config.repo }}
-                  </a>
-                </div>
+              <div class="settings-view__status-item">
+                <span class="settings-view__status-label">权限级别</span>
+                <el-tag
+                  :type="authStore.permissionChecked ? permissionTagType : 'info'"
+                  size="small"
+                  class="settings-view__permission-tag"
+                >
+                  {{ authStore.permissionChecked ? permissionLabel : '检查中...' }}
+                </el-tag>
               </div>
 
-              <div class="settings-view__quick-actions">
+              <div class="settings-view__status-item">
+                <span class="settings-view__status-label">目标仓库</span>
                 <a
                   :href="repoUrl"
                   target="_blank"
                   rel="noopener noreferrer"
-                  class="settings-view__quick-btn"
+                  class="settings-view__repo-link"
                 >
-                  访问仓库
-                </a>
-                <a
-                  href="https://github.com/settings/tokens"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="settings-view__quick-btn"
-                >
-                  管理 Token
+                  {{ configStore.config.owner }}/{{ configStore.config.repo }}
                 </a>
               </div>
             </div>
-          </GlassCard>
-        </div>
+
+            <div class="settings-view__quick-actions">
+              <a
+                :href="repoUrl"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="settings-view__quick-btn"
+              >
+                访问仓库
+              </a>
+              <a
+                href="https://github.com/settings/tokens"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="settings-view__quick-btn"
+              >
+                管理 Token
+              </a>
+            </div>
+          </div>
+        </GlassCard>
       </div>
     </div>
-  </MainLayout>
+  </div>
 </template>
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
-import MainLayout from '@/components/MainLayout.vue'
 import GlassCard from '@/components/GlassCard.vue'
 import CredentialsConfig from '@/components/ai/CredentialsConfig.vue'
 import RepositoryConfigForm from '@/components/settings/RepositoryConfigForm.vue'

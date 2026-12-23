@@ -57,7 +57,7 @@
             :key="file.id"
             :file="file"
             :is-selected="selectedId === file.id"
-            :is-checked="selectedIds.includes(file.id)"
+            :is-checked="selectedIdSet.has(file.id)"
             :uploading="uploading"
             @select="$emit('select', file)"
             @remove="$emit('remove', $event)"
@@ -80,6 +80,7 @@
 <script setup>
 import { ref, computed, watch } from 'vue'
 import { Delete, Cpu, Picture } from '@element-plus/icons-vue'
+import { useListLeaveLock } from '@/composables/useListLeaveLock'
 import UploadFileItem from './UploadFileItem.vue'
 
 const props = defineProps({
@@ -91,36 +92,8 @@ const props = defineProps({
 defineEmits(['select', 'remove', 'change-target', 'batch-delete', 'apply-all-ai', 'edit-ai'])
 
 const selectedIds = ref([])
-const leavingItemStyles = new WeakMap()
-const leavingStyleProperties = ['position', 'left', 'top', 'width', 'height', 'right']
-
-function lockLeavingItem(element) {
-  const previous = Object.fromEntries(
-    leavingStyleProperties.map(name => [name, element.style[name]])
-  )
-  const geometry = {
-    left: element.offsetLeft,
-    top: element.offsetTop,
-    width: element.offsetWidth,
-    height: element.offsetHeight
-  }
-  leavingItemStyles.set(element, previous)
-  Object.assign(element.style, {
-    position: 'absolute',
-    left: `${geometry.left}px`,
-    top: `${geometry.top}px`,
-    width: `${geometry.width}px`,
-    height: `${geometry.height}px`,
-    right: 'auto'
-  })
-}
-
-function releaseLeavingItem(element) {
-  const previous = leavingItemStyles.get(element)
-  if (!previous) return
-  Object.assign(element.style, previous)
-  leavingItemStyles.delete(element)
-}
+const selectedIdSet = computed(() => new Set(selectedIds.value))
+const { lockLeavingItem, releaseLeavingItem } = useListLeaveLock()
 
 const pendingFiles = computed(() =>
   props.files.filter(f => f.status === 'pending' || f.status === 'error')
@@ -139,12 +112,11 @@ const isIndeterminate = computed(
 )
 
 watch(
-  () => props.files,
-  files => {
-    const ids = files.map(f => f.id)
-    selectedIds.value = selectedIds.value.filter(id => ids.includes(id))
-  },
-  { deep: true }
+  () => props.files.map(f => f.id).join('\0'),
+  () => {
+    const validIds = new Set(props.files.map(f => f.id))
+    selectedIds.value = selectedIds.value.filter(id => validIds.has(id))
+  }
 )
 
 function handleSelectAll(val) {
@@ -189,7 +161,7 @@ defineExpose({
     gap: $spacing-3;
     margin-bottom: $spacing-3;
     padding-bottom: $spacing-2;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    border-bottom: 1px solid var(--studio-border, #30343b);
     flex-wrap: wrap;
 
     &-left,
@@ -200,7 +172,7 @@ defineExpose({
     }
 
     :deep(.el-checkbox__label) {
-      color: $gray-400;
+      color: var(--studio-muted, #a1a6b0);
       font-size: $font-size-sm;
     }
 
@@ -209,16 +181,18 @@ defineExpose({
       align-items: center;
       gap: $spacing-1;
       padding: $spacing-1 $spacing-3;
-      background: rgba($danger, 0.1);
+      background: rgba($danger, 0.12);
       border: 1px solid rgba($danger, 0.3);
       border-radius: $radius-md;
       color: $danger;
       font-size: $font-size-xs;
       cursor: pointer;
-      transition: all $duration-normal;
+      transition:
+        background-color 160ms var(--studio-ease-out),
+        border-color 160ms var(--studio-ease-out);
 
       &:hover {
-        background: rgba($danger, 0.2);
+        background: rgba($danger, 0.22);
       }
 
       .el-icon {
@@ -231,16 +205,18 @@ defineExpose({
       align-items: center;
       gap: $spacing-1;
       padding: $spacing-1 $spacing-3;
-      background: rgba($primary-start, 0.1);
-      border: 1px solid rgba($primary-start, 0.3);
+      background: rgba(168, 199, 250, 0.12);
+      border: 1px solid rgba(168, 199, 250, 0.3);
       border-radius: $radius-md;
-      color: $primary-start;
+      color: var(--studio-accent, #a8c7fa);
       font-size: $font-size-xs;
       cursor: pointer;
-      transition: all $duration-normal;
+      transition:
+        background-color 160ms var(--studio-ease-out),
+        border-color 160ms var(--studio-ease-out);
 
       &:hover {
-        background: rgba($primary-start, 0.2);
+        background: rgba(168, 199, 250, 0.2);
       }
 
       span {
@@ -251,10 +227,11 @@ defineExpose({
 
   &__count {
     font-size: $font-size-xs;
-    color: $gray-500;
+    color: var(--studio-muted, #a1a6b0);
     padding: $spacing-1 $spacing-2;
-    background: rgba(255, 255, 255, 0.05);
+    background: var(--studio-raised, #22252a);
     border-radius: $radius-sm;
+    font-variant-numeric: tabular-nums;
   }
 
   &__grid {

@@ -96,7 +96,12 @@
           <el-icon><Key /></el-icon
           ><span>{{ credentials.hasModelReady ? 'AI 会话已就绪' : '配置 AI' }}</span>
         </router-link>
-        <el-dropdown trigger="click" placement="bottom-end" @command="handleCommand">
+        <el-dropdown
+          class="studio-shell__toolbar-menu"
+          trigger="click"
+          placement="bottom-end"
+          @command="handleCommand"
+        >
           <button
             type="button"
             class="studio-shell__tool-button"
@@ -119,7 +124,14 @@
         </el-dropdown>
       </header>
       <main id="studio-main" class="studio-shell__main" tabindex="-1">
-        <Transition name="studio-page" appear>
+        <RouterView v-if="!$slots.default" v-slot="{ Component }">
+          <Transition name="studio-page" mode="out-in" appear>
+            <div v-if="Component" :key="route.path" class="studio-shell__scene">
+              <component :is="Component" />
+            </div>
+          </Transition>
+        </RouterView>
+        <Transition v-else name="studio-page" mode="out-in" appear>
           <div :key="route.path" class="studio-shell__scene"><slot /></div>
         </Transition>
       </main>
@@ -254,9 +266,9 @@ async function handleCommand(command) {
     padding: 30px 12px 12px;
     border: 1px solid rgba(255, 255, 255, 0.12);
     border-radius: 26px;
-    background: rgba(44, 58, 75, 0.38);
-    backdrop-filter: blur(50px) saturate(160%);
-    -webkit-backdrop-filter: blur(50px) saturate(160%);
+    background: rgba(34, 46, 61, 0.62);
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.12),
       0 8px 30px rgba(0, 0, 0, 0.12);
@@ -482,13 +494,13 @@ async function handleCommand(command) {
       0 3px 8px rgba(0, 0, 0, 0.1);
     transition:
       background-color 180ms ease,
-      transform 180ms ease;
+      border-color 180ms ease;
     &:hover {
       background-color: rgba(255, 255, 255, 0.08);
     }
-    &:active {
-      transform: scale(0.96);
-    }
+  }
+  &__toolbar-menu {
+    display: none;
   }
   &__session {
     margin-left: auto;
@@ -563,6 +575,9 @@ async function handleCommand(command) {
       min-height: 58px;
       padding: 10px 18px;
     }
+    &__toolbar-menu {
+      display: inline-flex;
+    }
     &__main {
       padding: 6px 16px calc(98px + env(safe-area-inset-bottom));
     }
@@ -579,9 +594,9 @@ async function handleCommand(command) {
       padding: 5px;
       border: 1px solid rgba(255, 255, 255, 0.23);
       border-radius: 29px;
-      background: rgba(66, 77, 94, 0.56);
-      backdrop-filter: blur(30px) saturate(180%);
-      -webkit-backdrop-filter: blur(30px) saturate(180%);
+      background: rgba(54, 65, 82, 0.76);
+      backdrop-filter: blur(16px) saturate(140%);
+      -webkit-backdrop-filter: blur(16px) saturate(140%);
       box-shadow:
         inset 0 1px 0 rgba(255, 255, 255, 0.18),
         0 12px 32px rgba(0, 0, 0, 0.28);

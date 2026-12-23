@@ -1,129 +1,121 @@
 <template>
-  <MainLayout>
-    <div ref="viewRef" class="history-view">
-      <GlassCard :hoverable="false" class="history-view__card">
-        <div class="history-view__header">
-          <h2 class="history-view__title">上传历史</h2>
-          <div class="history-view__stats">
-            <span class="history-view__stat history-view__stat--success">
-              <el-icon><CircleCheck /></el-icon>
-              {{ historyStore.successCount }} 成功
-            </span>
-            <span class="history-view__stat history-view__stat--error">
-              <el-icon><CircleClose /></el-icon>
-              {{ historyStore.errorCount }} 失败
-            </span>
+  <div ref="viewRef" class="history-view">
+    <GlassCard :hoverable="false" class="history-view__card">
+      <div class="history-view__header">
+        <h2 class="history-view__title">上传历史</h2>
+        <div class="history-view__stats">
+          <span class="history-view__stat history-view__stat--success">
+            <el-icon><CircleCheck /></el-icon>
+            {{ historyStore.successCount }} 成功
+          </span>
+          <span class="history-view__stat history-view__stat--error">
+            <el-icon><CircleClose /></el-icon>
+            {{ historyStore.errorCount }} 失败
+          </span>
+        </div>
+        <el-button
+          v-if="historyStore.records.length > 0"
+          type="danger"
+          plain
+          size="small"
+          @click="handleClearHistory"
+        >
+          清空历史
+        </el-button>
+      </div>
+
+      <div class="history-view__body">
+        <Transition name="studio-panel">
+          <div v-if="historyStore.records.length === 0" key="empty" class="history-view__empty">
+            <el-empty description="暂无上传记录" />
           </div>
-          <el-button
-            v-if="historyStore.records.length > 0"
-            type="danger"
-            plain
-            size="small"
-            @click="handleClearHistory"
+
+          <TransitionGroup
+            v-else
+            key="records"
+            name="studio-list"
+            tag="div"
+            class="history-view__list"
+            data-scroll-region
           >
-            清空历史
-          </el-button>
-        </div>
-
-        <div class="history-view__body">
-          <Transition name="studio-panel">
-            <div v-if="historyStore.records.length === 0" key="empty" class="history-view__empty">
-              <el-empty description="暂无上传记录" />
-            </div>
-
-            <TransitionGroup
-              v-else
-              key="records"
-              name="studio-list"
-              tag="div"
-              class="history-view__list"
-              data-scroll-region
-            >
-              <div
-                v-for="(records, date) in groupedRecords"
-                :key="date"
-                class="history-view__group"
+            <div v-for="(records, date) in groupedRecords" :key="date" class="history-view__group">
+              <button
+                type="button"
+                class="history-view__date-header"
+                :aria-expanded="!!expandedDates[date]"
+                @click="toggleDate(date)"
               >
-                <button
-                  type="button"
-                  class="history-view__date-header"
-                  :aria-expanded="!!expandedDates[date]"
-                  @click="toggleDate(date)"
+                <el-icon
+                  class="history-view__date-arrow"
+                  :class="{ 'is-expanded': expandedDates[date] }"
                 >
-                  <el-icon
-                    class="history-view__date-arrow"
-                    :class="{ 'is-expanded': expandedDates[date] }"
+                  <ArrowRight />
+                </el-icon>
+                <span class="history-view__date">{{ date }}</span>
+                <span class="history-view__date-count">{{ records.length }} 条</span>
+              </button>
+              <el-collapse-transition>
+                <TransitionGroup
+                  v-show="expandedDates[date]"
+                  name="studio-list"
+                  tag="div"
+                  class="history-view__items"
+                >
+                  <div
+                    v-for="record in records"
+                    :key="record.id"
+                    class="history-view__item"
+                    :class="`history-view__item--${record.status}`"
+                    @click="showPreview(record)"
                   >
-                    <ArrowRight />
-                  </el-icon>
-                  <span class="history-view__date">{{ date }}</span>
-                  <span class="history-view__date-count">{{ records.length }} 条</span>
-                </button>
-                <el-collapse-transition>
-                  <TransitionGroup
-                    v-show="expandedDates[date]"
-                    name="studio-list"
-                    tag="div"
-                    class="history-view__items"
-                  >
-                    <div
-                      v-for="record in records"
-                      :key="record.id"
-                      class="history-view__item"
-                      :class="`history-view__item--${record.status}`"
-                      @click="showPreview(record)"
-                    >
-                      <div class="history-view__item-icon">
-                        <el-icon
-                          v-if="record.status === 'success'"
-                          class="history-view__icon--success"
-                        >
-                          <CircleCheck />
-                        </el-icon>
-                        <el-icon v-else class="history-view__icon--error">
-                          <CircleClose />
-                        </el-icon>
-                      </div>
-                      <div class="history-view__item-info">
-                        <span class="history-view__item-name">{{ record.filename }}</span>
-                        <span class="history-view__item-category">{{ record.category }}</span>
-                      </div>
-                      <div class="history-view__item-time">
-                        {{ formatTime(record.timestamp) }}
-                      </div>
+                    <div class="history-view__item-icon">
+                      <el-icon
+                        v-if="record.status === 'success'"
+                        class="history-view__icon--success"
+                      >
+                        <CircleCheck />
+                      </el-icon>
+                      <el-icon v-else class="history-view__icon--error">
+                        <CircleClose />
+                      </el-icon>
                     </div>
-                  </TransitionGroup>
-                </el-collapse-transition>
-              </div>
-            </TransitionGroup>
-          </Transition>
-        </div>
-      </GlassCard>
+                    <div class="history-view__item-info">
+                      <span class="history-view__item-name">{{ record.filename }}</span>
+                      <span class="history-view__item-category">{{ record.category }}</span>
+                    </div>
+                    <div class="history-view__item-time">
+                      {{ formatTime(record.timestamp) }}
+                    </div>
+                  </div>
+                </TransitionGroup>
+              </el-collapse-transition>
+            </div>
+          </TransitionGroup>
+        </Transition>
+      </div>
+    </GlassCard>
 
-      <el-dialog
-        v-model="previewVisible"
-        :title="previewRecord?.filename"
-        class="history-view__preview-dialog"
-      >
-        <div class="history-view__preview">
-          <p><strong>分类：</strong>{{ previewRecord?.category }}</p>
-          <p><strong>系列：</strong>{{ previewRecord?.series }}</p>
-          <p><strong>状态：</strong>{{ previewRecord?.status === 'success' ? '成功' : '失败' }}</p>
-          <p>
-            <strong>时间：</strong
-            >{{ previewRecord ? formatDateTime(previewRecord.timestamp) : '' }}
-          </p>
-        </div>
-      </el-dialog>
-    </div>
-  </MainLayout>
+    <el-dialog
+      v-model="previewVisible"
+      :title="previewRecord?.filename"
+      class="history-view__preview-dialog"
+    >
+      <div class="history-view__preview">
+        <p><strong>分类：</strong>{{ previewRecord?.category }}</p>
+        <p><strong>系列：</strong>{{ previewRecord?.series }}</p>
+        <p><strong>状态：</strong>{{ previewRecord?.status === 'success' ? '成功' : '失败' }}</p>
+        <p>
+          <strong>时间：</strong>{{ previewRecord ? formatDateTime(previewRecord.timestamp) : '' }}
+        </p>
+      </div>
+    </el-dialog>
+  </div>
 </template>
 
 <script setup>
 import { ref, computed, reactive, watch } from 'vue'
 import { CircleCheck, CircleClose, ArrowRight } from '@element-plus/icons-vue'
 import { ElMessageBox, ElMessage, ElCollapseTransition } from 'element-plus'
-import MainLayout from '@/components/MainLayout.vue'
 import GlassCard from '@/components/GlassCard.vue'
 import { useHistoryStore } from '@/stores/history'
 

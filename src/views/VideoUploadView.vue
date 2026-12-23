@@ -1,263 +1,255 @@
 <template>
-  <MainLayout>
-    <div class="video-workspace">
-      <div class="video-workspace__heading">
-        <div>
-          <h1>视频工作台</h1>
-          <p>整理视频，选择封面，准备发布。</p>
-        </div>
-        <el-button
-          class="video-workspace__refresh"
-          circle
-          :icon="Refresh"
-          :disabled="!configured"
-          :loading="loading"
-          aria-label="刷新任务"
-          title="刷新任务"
-          @click="refresh"
-        />
+  <div class="video-workspace">
+    <div class="video-workspace__heading">
+      <div>
+        <h1>视频工作台</h1>
+        <p>整理视频，选择封面，准备发布。</p>
       </div>
+      <el-button
+        class="video-workspace__refresh"
+        circle
+        :icon="Refresh"
+        :disabled="!configured"
+        :loading="loading"
+        aria-label="刷新任务"
+        title="刷新任务"
+        @click="refresh"
+      />
+    </div>
 
-      <section v-if="!configured" class="video-workspace__unconfigured">
-        <el-icon :size="40"><VideoCamera /></el-icon>
-        <h2>视频服务尚未配置</h2>
-        <p>在仓库与服务设置中填写视频服务地址，即可启用视频上传、处理和发布。</p>
-        <router-link to="/settings">配置视频服务</router-link>
-        <router-link to="/upload">返回图片上传</router-link>
-      </section>
+    <section v-if="!configured" class="video-workspace__unconfigured">
+      <el-icon :size="40"><VideoCamera /></el-icon>
+      <h2>视频服务尚未配置</h2>
+      <p>在仓库与服务设置中填写视频服务地址，即可启用视频上传、处理和发布。</p>
+      <router-link to="/settings">配置视频服务</router-link>
+      <router-link to="/upload">返回图片上传</router-link>
+    </section>
 
-      <template v-else>
-        <Transition name="studio-feedback"
-          ><el-alert
-            v-if="authStore.permissionChecked && !canWrite"
-            title="当前账号没有写入权限，可查看任务和审核结果。"
-            type="warning"
-            :closable="false"
-        /></Transition>
-        <Transition name="studio-feedback"
-          ><el-alert v-if="error" :title="error" type="error" :closable="false" show-icon
-        /></Transition>
+    <template v-else>
+      <Transition name="studio-feedback"
+        ><el-alert
+          v-if="authStore.permissionChecked && !canWrite"
+          title="当前账号没有写入权限，可查看任务和审核结果。"
+          type="warning"
+          :closable="false"
+      /></Transition>
+      <Transition name="studio-feedback"
+        ><el-alert v-if="error" :title="error" type="error" :closable="false" show-icon
+      /></Transition>
 
-        <section class="video-workspace__upload" aria-label="添加视频">
-          <div
-            class="video-workspace__dropzone"
-            :class="{ 'is-dragging': dragging }"
-            @dragover.prevent="dragging = true"
-            @dragleave.prevent="dragging = false"
-            @drop.prevent="handleDrop"
+      <section class="video-workspace__upload" aria-label="添加视频">
+        <div
+          class="video-workspace__dropzone"
+          :class="{ 'is-dragging': dragging }"
+          @dragover.prevent="dragging = true"
+          @dragleave.prevent="dragging = false"
+          @drop.prevent="handleDrop"
+        >
+          <span class="video-workspace__upload-icon"
+            ><el-icon :size="25"><Upload /></el-icon
+          ></span>
+          <div>
+            <strong>添加源视频</strong>
+            <p>拖入文件或点击添加 · MP4、MOV、WebM 等 · 单文件 ≤ 250 MB</p>
+          </div>
+          <el-button type="primary" :disabled="!canWrite" @click="chooseFiles">添加视频</el-button>
+          <input
+            ref="fileInput"
+            type="file"
+            accept=".mp4,.avi,.flv,.mov,.m4v,.webm,.mkv"
+            multiple
+            hidden
+            @change="handleFiles"
+          />
+          <input
+            ref="resumeInput"
+            type="file"
+            accept=".mp4,.avi,.flv,.mov,.m4v,.webm,.mkv"
+            hidden
+            @change="handleResume"
+          />
+        </div>
+        <p class="video-workspace__hint">
+          上传可暂停并继续。云端任务会自动保存，离开后仍可回来审核。
+        </p>
+        <div class="video-workspace__auto-analysis">
+          <el-switch v-model="autoAnalysisEnabled" aria-label="云端就绪后自动分析封面" />
+          <span>就绪后自动分析封面</span>
+          <span class="video-workspace__auto-status" role="status">{{ autoAnalysisStatus }}</span>
+        </div>
+        <el-collapse-transition
+          ><TransitionGroup
+            v-if="transfers.length"
+            name="studio-list"
+            tag="div"
+            class="video-workspace__transfers"
+            data-scroll-region
+            aria-live="polite"
+            @before-leave="lockLeavingTransfer"
+            @after-leave="releaseLeavingTransfer"
+            @leave-cancelled="releaseLeavingTransfer"
           >
-            <span class="video-workspace__upload-icon"
-              ><el-icon :size="25"><Upload /></el-icon
-            ></span>
-            <div>
-              <strong>添加源视频</strong>
-              <p>拖入文件或点击添加 · MP4、MOV、WebM 等 · 单文件 ≤ 250 MB</p>
-            </div>
-            <el-button type="primary" :disabled="!canWrite" @click="chooseFiles"
-              >添加视频</el-button
-            >
-            <input
-              ref="fileInput"
-              type="file"
-              accept=".mp4,.avi,.flv,.mov,.m4v,.webm,.mkv"
-              multiple
-              hidden
-              @change="handleFiles"
-            />
-            <input
-              ref="resumeInput"
-              type="file"
-              accept=".mp4,.avi,.flv,.mov,.m4v,.webm,.mkv"
-              hidden
-              @change="handleResume"
-            />
-          </div>
-          <p class="video-workspace__hint">
-            上传可暂停并继续。云端任务会自动保存，离开后仍可回来审核。
-          </p>
-          <div class="video-workspace__auto-analysis">
-            <el-switch v-model="autoAnalysisEnabled" aria-label="云端就绪后自动分析封面" />
-            <span>就绪后自动分析封面</span>
-            <span class="video-workspace__auto-status" role="status">{{ autoAnalysisStatus }}</span>
-          </div>
-          <el-collapse-transition
-            ><TransitionGroup
-              v-if="transfers.length"
-              name="studio-list"
-              tag="div"
-              class="video-workspace__transfers"
-              data-scroll-region
-              aria-live="polite"
-              @before-leave="lockLeavingTransfer"
-              @after-leave="releaseLeavingTransfer"
-              @leave-cancelled="releaseLeavingTransfer"
-            >
-              <div
-                v-for="transfer in transfers"
-                :key="transfer.id"
-                class="video-workspace__transfer"
-              >
-                <div class="video-workspace__transfer-title">
-                  <strong>{{ transfer.filename }}</strong>
-                  <span>{{ transferLabels[transfer.stage] || transfer.stage }}</span>
-                  <el-button
-                    v-if="isTransferring(transfer)"
-                    size="small"
-                    @click="pauseTransfer(transfer.id)"
-                    >暂停</el-button
-                  >
-                </div>
-                <el-progress
-                  :percentage="transfer.percent"
-                  :status="
-                    transfer.stage === 'error'
-                      ? 'exception'
-                      : transfer.stage === 'done'
-                        ? 'success'
-                        : undefined
-                  "
-                  :stroke-width="5"
-                />
-                <Transition name="studio-feedback"
-                  ><p
-                    v-if="transfer.error && transfer.stage === 'error'"
-                    class="video-workspace__transfer-error"
-                  >
-                    {{ transfer.error }}
-                  </p></Transition
-                >
+            <div v-for="transfer in transfers" :key="transfer.id" class="video-workspace__transfer">
+              <div class="video-workspace__transfer-title">
+                <strong>{{ transfer.filename }}</strong>
+                <span>{{ transferLabels[transfer.stage] || transfer.stage }}</span>
                 <el-button
-                  v-if="
-                    ['paused', 'error'].includes(transfer.stage) &&
-                    uploadManager.canRetry(transfer.id)
-                  "
-                  link
-                  @click="retryTransfer(transfer.id)"
-                  >继续上传</el-button
-                >
-                <el-button
-                  v-if="transfer.jobId && ['paused', 'error'].includes(transfer.stage)"
-                  link
-                  type="primary"
-                  :disabled="!canWrite"
-                  @click="chooseResume(transfer.jobId)"
-                  >重选源视频继续</el-button
+                  v-if="isTransferring(transfer)"
+                  size="small"
+                  @click="pauseTransfer(transfer.id)"
+                  >暂停</el-button
                 >
               </div>
-            </TransitionGroup></el-collapse-transition
+              <el-progress
+                :percentage="transfer.percent"
+                :status="
+                  transfer.stage === 'error'
+                    ? 'exception'
+                    : transfer.stage === 'done'
+                      ? 'success'
+                      : undefined
+                "
+                :stroke-width="5"
+              />
+              <Transition name="studio-feedback"
+                ><p
+                  v-if="transfer.error && transfer.stage === 'error'"
+                  class="video-workspace__transfer-error"
+                >
+                  {{ transfer.error }}
+                </p></Transition
+              >
+              <el-button
+                v-if="
+                  ['paused', 'error'].includes(transfer.stage) &&
+                  uploadManager.canRetry(transfer.id)
+                "
+                link
+                @click="retryTransfer(transfer.id)"
+                >继续上传</el-button
+              >
+              <el-button
+                v-if="transfer.jobId && ['paused', 'error'].includes(transfer.stage)"
+                link
+                type="primary"
+                :disabled="!canWrite"
+                @click="chooseResume(transfer.jobId)"
+                >重选源视频继续</el-button
+              >
+            </div>
+          </TransitionGroup></el-collapse-transition
+        >
+      </section>
+
+      <el-segmented
+        v-if="compactLayout"
+        v-model="mobilePane"
+        class="video-workspace__mobile-navigation"
+        :options="[
+          { label: '视频队列', value: 'queue' },
+          { label: '内容审阅', value: 'review' }
+        ]"
+        aria-label="视频工作区视图"
+      />
+
+      <div class="video-workspace__content">
+        <Transition name="studio-panel"
+          ><div v-show="!compactLayout || mobilePane === 'queue'" class="video-workspace__queue">
+            <VideoJobQueue
+              v-model:tab="queueTab"
+              v-model:selected-ids="selectedIds"
+              :jobs="jobs"
+              :selected-job-id="selectedJobId"
+              :can-write="canWrite"
+              :busy="reviewBusy"
+              :publishing="publishing"
+              :loading="loading"
+              :active-job-ids="activeJobIds"
+              :retrying-ids="retryingIds"
+              :analyzing-job-id="autoActiveJobId"
+              :analysis-errors="autoErrors"
+              @select="selectJob"
+              @publish="publishSelected"
+              @resume="chooseResume"
+              @retry="retryJob"
+            />
+          </div>
+        </Transition>
+
+        <Transition name="studio-panel"
+          ><section
+            v-show="!compactLayout || mobilePane === 'review'"
+            ref="reviewScroller"
+            class="video-workspace__review"
+            data-scroll-region
+            aria-label="视频审阅详情，可独立滚动"
+            tabindex="0"
           >
-        </section>
-
-        <el-segmented
-          v-if="compactLayout"
-          v-model="mobilePane"
-          class="video-workspace__mobile-navigation"
-          :options="[
-            { label: '视频队列', value: 'queue' },
-            { label: '内容审阅', value: 'review' }
-          ]"
-          aria-label="视频工作区视图"
-        />
-
-        <div class="video-workspace__content">
-          <Transition name="studio-panel"
-            ><div v-show="!compactLayout || mobilePane === 'queue'" class="video-workspace__queue">
-              <VideoJobQueue
-                v-model:tab="queueTab"
-                v-model:selected-ids="selectedIds"
-                :jobs="jobs"
-                :selected-job-id="selectedJobId"
-                :can-write="canWrite"
+            <el-button
+              v-if="compactLayout"
+              class="video-workspace__back"
+              text
+              :icon="ArrowLeft"
+              aria-label="返回视频队列"
+              @click="mobilePane = 'queue'"
+              >返回队列</el-button
+            >
+            <Transition name="studio-panel" mode="out-in" @before-enter="prepareReviewEnter">
+              <VideoReviewPanel
+                v-if="selectedJob && reviewDraft"
+                :key="selectedJob.id"
+                v-model:draft="reviewDraft"
+                :job="selectedJob"
+                :revision="draftRevision"
+                :dirty="isDirty"
+                :editable="canWrite && canReview(selectedJob)"
                 :busy="reviewBusy"
                 :publishing="publishing"
-                :loading="loading"
-                :active-job-ids="activeJobIds"
-                :retrying-ids="retryingIds"
-                :analyzing-job-id="autoActiveJobId"
-                :analysis-errors="autoErrors"
-                @select="selectJob"
-                @publish="publishSelected"
-                @resume="chooseResume"
-                @retry="retryJob"
+                :conflict="conflict"
+                :has-credentials="credentialsStore.hasCredentials"
+                :has-model-ready="credentialsStore.hasModelReady"
+                :model="credentialsStore.selectedModel"
+                :auto-analyzing="autoActiveJobId === selectedJob.id"
+                :analysis-error="autoErrors[selectedJob.id] || ''"
+                :topic-suggestions="topics"
+                :topics-error="topicsError"
+                @save="saveReview()"
+                @publish="publishCurrent"
+                @publish-blocked="showReviewFeedback('warning', $event)"
+                @analyze="analyzeReview"
+                @accept-remote="workspace.acceptRemoteReview()"
+                @reapply="saveReview(true)"
+                @refresh="refresh"
+                @back-to-pending="backToPending"
               />
-            </div>
-          </Transition>
-
-          <Transition name="studio-panel"
-            ><section
-              v-show="!compactLayout || mobilePane === 'review'"
-              ref="reviewScroller"
-              class="video-workspace__review"
-              data-scroll-region
-              aria-label="视频审阅详情，可独立滚动"
-              tabindex="0"
-            >
-              <el-button
-                v-if="compactLayout"
-                class="video-workspace__back"
-                text
-                :icon="ArrowLeft"
-                aria-label="返回视频队列"
-                @click="mobilePane = 'queue'"
-                >返回队列</el-button
-              >
-              <Transition name="studio-panel" mode="out-in" @before-enter="prepareReviewEnter">
-                <VideoReviewPanel
-                  v-if="selectedJob && reviewDraft"
-                  :key="selectedJob.id"
-                  v-model:draft="reviewDraft"
-                  :job="selectedJob"
-                  :revision="draftRevision"
-                  :dirty="isDirty"
-                  :editable="canWrite && canReview(selectedJob)"
-                  :busy="reviewBusy"
-                  :publishing="publishing"
-                  :conflict="conflict"
-                  :has-credentials="credentialsStore.hasCredentials"
-                  :has-model-ready="credentialsStore.hasModelReady"
-                  :model="credentialsStore.selectedModel"
-                  :auto-analyzing="autoActiveJobId === selectedJob.id"
-                  :analysis-error="autoErrors[selectedJob.id] || ''"
-                  :topic-suggestions="topics"
-                  :topics-error="topicsError"
-                  @save="saveReview()"
-                  @publish="publishCurrent"
-                  @publish-blocked="showReviewFeedback('warning', $event)"
-                  @analyze="analyzeReview"
-                  @accept-remote="workspace.acceptRemoteReview()"
-                  @reapply="saveReview(true)"
-                  @refresh="refresh"
-                  @back-to-pending="backToPending"
-                />
-                <div v-else key="empty" class="video-workspace__review-empty">
-                  <el-icon :size="44"><VideoCamera /></el-icon>
-                  <h2>{{ queueTab === 'published' ? '发布记录' : '开始审阅' }}</h2>
-                  <p>
-                    {{
-                      queueTab === 'published'
-                        ? '选择左侧视频查看已发布的内容。'
-                        : '选择左侧素材，确认封面并完善发布信息。'
-                    }}
-                  </p>
-                </div>
-              </Transition>
-            </section></Transition
-          >
-        </div>
-      </template>
-    </div>
-    <VideoPublicationNotice
-      v-if="configured"
-      :publications="publications"
-      :errors="publicationErrors"
-      :submitting="publishing"
-      :can-write="canWrite"
-      :retrying-ids="retryingIds"
-      @retry="retryPublication"
-      @refresh="refresh"
-      @history="showPublishedHistory"
-    />
-  </MainLayout>
+              <div v-else key="empty" class="video-workspace__review-empty">
+                <el-icon :size="44"><VideoCamera /></el-icon>
+                <h2>{{ queueTab === 'published' ? '发布记录' : '开始审阅' }}</h2>
+                <p>
+                  {{
+                    queueTab === 'published'
+                      ? '选择左侧视频查看已发布的内容。'
+                      : '选择左侧素材，确认封面并完善发布信息。'
+                  }}
+                </p>
+              </div>
+            </Transition>
+          </section></Transition
+        >
+      </div>
+    </template>
+  </div>
+  <VideoPublicationNotice
+    v-if="configured"
+    :publications="publications"
+    :errors="publicationErrors"
+    :submitting="publishing"
+    :can-write="canWrite"
+    :retrying-ids="retryingIds"
+    @retry="retryPublication"
+    @refresh="refresh"
+    @history="showPublishedHistory"
+  />
 </template>
 
 <script setup>
@@ -265,11 +257,11 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Upload, VideoCamera, Refresh, ArrowLeft } from '@element-plus/icons-vue'
-import MainLayout from '@/components/MainLayout.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useConfigStore } from '@/stores/config'
 import { useCredentialsStore } from '@/stores/credentials'
 import { useAiConfigurationGuard } from '@/composables/useAiConfigurationGuard'
+import { useListLeaveLock } from '@/composables/useListLeaveLock'
 import { analyzeImage } from '@/services/ai/classifier'
 import VideoReviewPanel from '@/features/video-ingest/VideoReviewPanel.vue'
 import VideoPublicationNotice from '@/features/video-ingest/VideoPublicationNotice.vue'
@@ -336,29 +328,8 @@ function prepareReviewEnter() {
     reviewScroller.value.focus({ preventScroll: true })
   }
 }
-const leavingTransferStyles = new WeakMap()
-function lockLeavingTransfer(element) {
-  const properties = ['position', 'left', 'top', 'right', 'width', 'height']
-  leavingTransferStyles.set(
-    element,
-    Object.fromEntries(properties.map(property => [property, element.style[property]]))
-  )
-  const { offsetLeft, offsetTop, offsetWidth, offsetHeight } = element
-  Object.assign(element.style, {
-    position: 'absolute',
-    left: `${offsetLeft}px`,
-    top: `${offsetTop}px`,
-    right: 'auto',
-    width: `${offsetWidth}px`,
-    height: `${offsetHeight}px`
-  })
-}
-function releaseLeavingTransfer(element) {
-  const previous = leavingTransferStyles.get(element)
-  if (!previous) return
-  Object.assign(element.style, previous)
-  leavingTransferStyles.delete(element)
-}
+const { lockLeavingItem: lockLeavingTransfer, releaseLeavingItem: releaseLeavingTransfer } =
+  useListLeaveLock()
 function syncCompactLayout() {
   compactLayout.value = window.innerWidth <= 980
 }

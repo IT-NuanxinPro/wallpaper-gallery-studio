@@ -1,137 +1,132 @@
 <template>
-  <MainLayout>
-    <section class="image-schedule">
-      <header class="image-schedule__header">
-        <div>
-          <h1>图片排期</h1>
-          <p>{{ repositoryLabel }} · 中国标准时间</p>
+  <section class="image-schedule">
+    <header class="image-schedule__header">
+      <div>
+        <h1>图片排期</h1>
+        <p>{{ repositoryLabel }} · 中国标准时间</p>
+      </div>
+      <div class="image-schedule__actions">
+        <router-link class="schedule-button" to="/upload">添加图片</router-link>
+        <button class="schedule-button" :disabled="loading || busy" @click="refresh">
+          {{ loading ? '刷新中…' : '刷新' }}
+        </button>
+      </div>
+    </header>
+    <Transition name="studio-feedback">
+      <p v-if="error" role="alert" class="schedule-dialog__error">{{ error }}</p>
+    </Transition>
+    <Transition name="studio-feedback">
+      <p v-if="busy" role="status" class="image-schedule__progress">
+        {{
+          progress.total ? `正在暂存 ${progress.completed} / ${progress.total} 张` : '正在更新批次…'
+        }}
+      </p>
+    </Transition>
+    <div class="image-schedule__list" data-scroll-region :aria-busy="loading">
+      <div v-if="!api.configured" class="image-schedule__empty">
+        尚未配置图片预约服务，请在工作台配置服务地址。
+      </div>
+      <div v-else-if="!rows.length && !loading" class="image-schedule__empty">
+        <h2>暂无预约批次</h2>
+        <p>在图片上传页完成 AI 和分类审核后，选择预约发布。</p>
+      </div>
+      <article v-for="row in rows" :key="row.id" class="image-schedule__row">
+        <div class="image-schedule__row-head">
+          <div>
+            <h2>
+              {{ row.files.length }} 张图片 <small>{{ row.files[0]?.name }}</small>
+            </h2>
+            <p>{{ formatScheduleTime(row.scheduledAt) }}</p>
+          </div>
+          <span class="image-schedule__status" :data-status="row.status">{{
+            IMAGE_BATCH_STATUS[row.status] || row.status
+          }}</span>
         </div>
+        <p
+          v-if="row.status === 'queued' || row.status === 'preparing'"
+          class="image-schedule__hint"
+        >
+          云端校验原图后进入预约，当前尚未上线。
+        </p>
+        <p v-if="row.status === 'published'" class="image-schedule__hint">
+          上线时间 {{ formatScheduleTime(row.deployedAt || row.publishedAt) }}
+        </p>
+        <p v-if="row.error" class="schedule-dialog__error">
+          {{ typeof row.error === 'string' ? row.error : row.error.message }}
+        </p>
         <div class="image-schedule__actions">
-          <router-link class="schedule-button" to="/upload">添加图片</router-link>
-          <button class="schedule-button" :disabled="loading || busy" @click="refresh">
-            {{ loading ? '刷新中…' : '刷新' }}
+          <button
+            v-if="row.status === 'uploading'"
+            class="schedule-button schedule-button--primary"
+            :disabled="busy"
+            @click="resume(row)"
+          >
+            {{ row.session ? '继续暂存' : '选择原图续传' }}
+          </button>
+          <button
+            v-if="row.status === 'uploading' && row.session && !row.localOnly"
+            class="schedule-button"
+            :disabled="busy"
+            @click="chooseSources(row)"
+          >
+            补选原图
+          </button>
+          <button
+            v-if="row.status === 'failed'"
+            class="schedule-button"
+            :disabled="busy"
+            @click="runAction('retry', row)"
+          >
+            重试此批
+          </button>
+          <button
+            v-if="
+              ['queued', 'scheduled', 'failed'].includes(row.status) &&
+              !row.localOnly &&
+              row.phase !== 'publish'
+            "
+            class="schedule-button"
+            :disabled="busy"
+            @click="editSchedule(row)"
+          >
+            改期
+          </button>
+          <button
+            v-if="
+              ['uploading', 'queued', 'scheduled', 'failed'].includes(row.status) &&
+              !row.localOnly &&
+              row.phase !== 'publish'
+            "
+            class="schedule-button"
+            :disabled="busy"
+            @click="cancel(row)"
+          >
+            取消预约
           </button>
         </div>
-      </header>
-      <Transition name="studio-feedback">
-        <p v-if="error" role="alert" class="schedule-dialog__error">{{ error }}</p>
-      </Transition>
-      <Transition name="studio-feedback">
-        <p v-if="busy" role="status" class="image-schedule__progress">
-          {{
-            progress.total
-              ? `正在暂存 ${progress.completed} / ${progress.total} 张`
-              : '正在更新批次…'
-          }}
-        </p>
-      </Transition>
-      <div class="image-schedule__list" data-scroll-region :aria-busy="loading">
-        <div v-if="!api.configured" class="image-schedule__empty">
-          尚未配置图片预约服务，请在工作台配置服务地址。
-        </div>
-        <div v-else-if="!rows.length && !loading" class="image-schedule__empty">
-          <h2>暂无预约批次</h2>
-          <p>在图片上传页完成 AI 和分类审核后，选择预约发布。</p>
-        </div>
-        <article v-for="row in rows" :key="row.id" class="image-schedule__row">
-          <div class="image-schedule__row-head">
-            <div>
-              <h2>
-                {{ row.files.length }} 张图片 <small>{{ row.files[0]?.name }}</small>
-              </h2>
-              <p>{{ formatScheduleTime(row.scheduledAt) }}</p>
-            </div>
-            <span class="image-schedule__status" :data-status="row.status">{{
-              IMAGE_BATCH_STATUS[row.status] || row.status
-            }}</span>
-          </div>
-          <p
-            v-if="row.status === 'queued' || row.status === 'preparing'"
-            class="image-schedule__hint"
-          >
-            云端校验原图后进入预约，当前尚未上线。
-          </p>
-          <p v-if="row.status === 'published'" class="image-schedule__hint">
-            上线时间 {{ formatScheduleTime(row.deployedAt || row.publishedAt) }}
-          </p>
-          <p v-if="row.error" class="schedule-dialog__error">
-            {{ typeof row.error === 'string' ? row.error : row.error.message }}
-          </p>
-          <div class="image-schedule__actions">
-            <button
-              v-if="row.status === 'uploading'"
-              class="schedule-button schedule-button--primary"
-              :disabled="busy"
-              @click="resume(row)"
-            >
-              {{ row.session ? '继续暂存' : '选择原图续传' }}
-            </button>
-            <button
-              v-if="row.status === 'uploading' && row.session && !row.localOnly"
-              class="schedule-button"
-              :disabled="busy"
-              @click="chooseSources(row)"
-            >
-              补选原图
-            </button>
-            <button
-              v-if="row.status === 'failed'"
-              class="schedule-button"
-              :disabled="busy"
-              @click="runAction('retry', row)"
-            >
-              重试此批
-            </button>
-            <button
-              v-if="
-                ['queued', 'scheduled', 'failed'].includes(row.status) &&
-                !row.localOnly &&
-                row.phase !== 'publish'
-              "
-              class="schedule-button"
-              :disabled="busy"
-              @click="editSchedule(row)"
-            >
-              改期
-            </button>
-            <button
-              v-if="
-                ['uploading', 'queued', 'scheduled', 'failed'].includes(row.status) &&
-                !row.localOnly &&
-                row.phase !== 'publish'
-              "
-              class="schedule-button"
-              :disabled="busy"
-              @click="cancel(row)"
-            >
-              取消预约
-            </button>
-          </div>
-        </article>
-      </div>
-      <input
-        ref="sourcePicker"
-        type="file"
-        accept="image/jpeg,image/png,image/webp"
-        multiple
-        hidden
-        @change="attachSources"
-      />
-      <ScheduleDialog
-        v-model="scheduleOpen"
-        reschedule
-        :busy="busy"
-        :error="error"
-        @confirm="reschedule"
-      />
-    </section>
-  </MainLayout>
+      </article>
+    </div>
+    <input
+      ref="sourcePicker"
+      type="file"
+      accept="image/jpeg,image/png,image/webp"
+      multiple
+      hidden
+      @change="attachSources"
+    />
+    <ScheduleDialog
+      v-model="scheduleOpen"
+      reschedule
+      :busy="busy"
+      :error="error"
+      @confirm="reschedule"
+    />
+  </section>
 </template>
 
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import MainLayout from '@/components/MainLayout.vue'
 import { useConfigStore } from '@/stores/config'
 import { useImageSchedule } from './use-image-schedule'
 import { IMAGE_BATCH_STATUS, formatScheduleTime } from './domain'

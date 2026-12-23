@@ -21,13 +21,33 @@
           <Transition name="preview" mode="out-in">
             <div v-if="file" :key="file.id" class="image-preview__content">
               <div class="image-preview__img-wrapper">
-                <img :src="file.preview" class="image-preview__img" />
+                <img :src="activePreviewSrc" class="image-preview__img" decoding="async" alt="" />
               </div>
               <div class="image-preview__info">
-                <p class="image-preview__name">{{ file.file.name }}</p>
+                <p class="image-preview__name" :title="file.file?.name || file.name">
+                  {{ file.file?.name || file.name }}
+                </p>
                 <div class="image-preview__meta">
-                  <span>{{ formatSize(file.file.size) }}</span>
-                  <span>{{ getFileType(file.file.type) }}</span>
+                  <span>{{ formatSize(file.file?.size ?? file.size ?? 0) }}</span>
+                  <span>{{ getFileType(file.file?.type || '') }}</span>
+                </div>
+                <div v-if="file.aiMetadata" class="image-preview__ai">
+                  <div v-if="aiCategory" class="image-preview__ai-row">
+                    <el-icon><FolderOpened /></el-icon>
+                    <span>{{ aiCategory }}</span>
+                  </div>
+                  <p v-if="file.aiMetadata.description" class="image-preview__ai-desc">
+                    {{ file.aiMetadata.description }}
+                  </p>
+                  <div v-if="aiKeywords.length > 0" class="image-preview__ai-tags">
+                    <span
+                      v-for="tag in aiKeywords.slice(0, 6)"
+                      :key="tag"
+                      class="image-preview__ai-tag"
+                    >
+                      {{ tag }}
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -43,13 +63,63 @@
 </template>
 
 <script setup>
-import { Picture, ArrowDown, ArrowUp } from '@element-plus/icons-vue'
-defineProps({
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { Picture, ArrowDown, ArrowUp, FolderOpened } from '@element-plus/icons-vue'
+import { previewManager } from '@/utils/previewManager'
+
+const props = defineProps({
   collapsed: { type: Boolean, default: false },
   file: { type: Object, default: null }
 })
 
 defineEmits(['toggle'])
+
+const activePreviewSrc = ref('')
+let currentFullKey = ''
+
+function releaseFullPreview() {
+  if (currentFullKey) {
+    previewManager.revokePreview(currentFullKey)
+    currentFullKey = ''
+  }
+}
+
+watch(
+  () => props.file,
+  nextFile => {
+    releaseFullPreview()
+    if (!nextFile) {
+      activePreviewSrc.value = ''
+      return
+    }
+    if (nextFile.file instanceof Blob && typeof previewManager.createPreview === 'function') {
+      currentFullKey = `full:${nextFile.id}`
+      activePreviewSrc.value = previewManager.createPreview(currentFullKey, nextFile.file)
+    } else {
+      activePreviewSrc.value = nextFile.preview || nextFile.thumbnail || ''
+    }
+  },
+  { immediate: true }
+)
+
+onBeforeUnmount(releaseFullPreview)
+
+const aiCategory = computed(() => {
+  const metadata = props.file?.aiMetadata
+  if (!metadata) return ''
+  return [
+    metadata.series || metadata.primary,
+    metadata.category || metadata.secondary,
+    metadata.subcategory || metadata.third
+  ]
+    .filter(Boolean)
+    .join(' / ')
+})
+
+const aiKeywords = computed(() => {
+  const keywords = props.file?.aiMetadata?.keywords || props.file?.aiMetadata?.tags || []
+  return Array.isArray(keywords) ? keywords : []
+})
 
 function formatSize(bytes) {
   if (bytes < 1024) return bytes + ' B'
@@ -98,7 +168,7 @@ function getFileType(type) {
       gap: 8px;
       font-size: $font-size-sm;
       font-weight: 600;
-      color: $white;
+      color: var(--studio-text);
       margin: 0;
     }
   }
@@ -111,17 +181,20 @@ function getFileType(type) {
     height: 28px;
     padding: 0;
     background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    border: 1px solid var(--studio-border);
     border-radius: 999px;
-    color: $gray-400;
+    color: var(--studio-muted);
     font-size: $font-size-xs;
     cursor: pointer;
-    transition: all $duration-normal;
+    transition:
+      background-color 180ms var(--studio-ease-out),
+      border-color 180ms var(--studio-ease-out),
+      color 180ms var(--studio-ease-out);
 
     &:hover {
       background: rgba(255, 255, 255, 0.08);
-      border-color: rgba(255, 255, 255, 0.14);
-      color: $white;
+      border-color: var(--studio-border-strong);
+      color: var(--studio-text);
     }
   }
 
@@ -144,7 +217,7 @@ function getFileType(type) {
     min-height: 0;
     flex: 1;
     overflow: hidden;
-    transition: opacity 0.34s ease;
+    transition: opacity 220ms var(--studio-ease-out);
 
     &--hidden {
       opacity: 0;
@@ -164,8 +237,8 @@ function getFileType(type) {
     align-items: center;
     justify-content: center;
     min-height: 0;
-    background: rgba(0, 0, 0, 0.2);
-    border-radius: $radius-lg;
+    background: rgba(0, 0, 0, 0.22);
+    border-radius: 12px;
     overflow: hidden;
   }
 
@@ -173,7 +246,7 @@ function getFileType(type) {
     max-width: 100%;
     max-height: 100%;
     object-fit: contain;
-    transition: opacity $duration-normal;
+    transition: opacity 180ms var(--studio-ease-out);
   }
 
   &__info {
@@ -184,7 +257,7 @@ function getFileType(type) {
 
   &__name {
     font-size: $font-size-sm;
-    color: $gray-300;
+    color: var(--studio-text);
     margin: 0 0 $spacing-2;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -197,11 +270,56 @@ function getFileType(type) {
     gap: $spacing-2;
     span {
       font-size: $font-size-xs;
-      color: $gray-500;
+      color: var(--studio-muted);
       padding: $spacing-1 $spacing-2;
       background: rgba(255, 255, 255, 0.05);
       border-radius: $radius-sm;
     }
+  }
+
+  &__ai {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--studio-border);
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  &__ai-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--studio-accent);
+    font-weight: 500;
+  }
+
+  &__ai-desc {
+    margin: 0;
+    font-size: 11px;
+    line-height: 1.45;
+    color: var(--studio-muted);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  &__ai-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  &__ai-tag {
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--studio-accent-soft);
+    color: var(--studio-accent);
+    font-size: 10px;
+    line-height: 1.3;
   }
 
   &__empty {
@@ -236,14 +354,16 @@ function getFileType(type) {
 
 .preview-enter-active,
 .preview-leave-active {
-  transition: all $duration-normal $ease-out;
+  transition:
+    opacity 200ms var(--studio-ease-out),
+    transform 200ms var(--studio-ease-out);
 }
 .preview-enter-from {
   opacity: 0;
-  transform: scale(0.95);
+  transform: scale(0.96);
 }
 .preview-leave-to {
   opacity: 0;
-  transform: scale(1.02);
+  transform: scale(1.01);
 }
 </style>

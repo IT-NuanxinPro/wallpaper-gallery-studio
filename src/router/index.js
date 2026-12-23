@@ -5,11 +5,11 @@ import { isLocalCollectionEnabled } from '@/features/local-collection/availabili
 import { isImageScheduleEnabled } from '@/features/image-schedule/domain'
 
 // 路由配置
-const routes = [
+const workspaceRoutes = [
   ...(isImageScheduleEnabled()
     ? [
         {
-          path: '/image-schedule',
+          path: 'image-schedule',
           name: 'ImageSchedule',
           component: () => import('@/features/image-schedule/ImageScheduleView.vue'),
           meta: { requiresAuth: true }
@@ -19,13 +19,46 @@ const routes = [
   ...(import.meta.env.DEV && isLocalCollectionEnabled()
     ? [
         {
-          path: '/local-collection',
+          path: 'local-collection',
           name: 'LocalCollection',
           component: () => import('@/features/local-collection/LocalCollectionView.vue'),
           meta: { requiresAuth: true }
         }
       ]
     : []),
+  {
+    path: 'upload',
+    name: 'Upload',
+    component: () => import('@/views/UploadView.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
+    path: 'video-upload',
+    name: 'VideoUpload',
+    component: () => import('@/views/VideoUploadView.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
+    path: 'history',
+    name: 'History',
+    component: () => import('@/views/HistoryView.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
+    path: 'settings',
+    name: 'Settings',
+    component: () => import('@/views/SettingsView.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
+    path: 'ai-assistant',
+    name: 'AIAssistant',
+    component: () => import('@/views/AIAssistantView.vue'),
+    meta: { requiresAuth: true }
+  }
+]
+
+const routes = [
   {
     path: '/',
     redirect: '/login'
@@ -43,34 +76,10 @@ const routes = [
     meta: { requiresAuth: false }
   },
   {
-    path: '/upload',
-    name: 'Upload',
-    component: () => import('@/views/UploadView.vue'),
-    meta: { requiresAuth: true }
-  },
-  {
-    path: '/video-upload',
-    name: 'VideoUpload',
-    component: () => import('@/views/VideoUploadView.vue'),
-    meta: { requiresAuth: true }
-  },
-  {
-    path: '/history',
-    name: 'History',
-    component: () => import('@/views/HistoryView.vue'),
-    meta: { requiresAuth: true }
-  },
-  {
-    path: '/settings',
-    name: 'Settings',
-    component: () => import('@/views/SettingsView.vue'),
-    meta: { requiresAuth: true }
-  },
-  {
-    path: '/ai-assistant',
-    name: 'AIAssistant',
-    component: () => import('@/views/AIAssistantView.vue'),
-    meta: { requiresAuth: true }
+    path: '/',
+    component: () => import('@/components/MainLayout.vue'),
+    meta: { requiresAuth: true },
+    children: workspaceRoutes
   }
 ]
 

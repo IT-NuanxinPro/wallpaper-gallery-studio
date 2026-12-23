@@ -14,7 +14,7 @@ function buildTargetPath(task) {
   return ['wallpaper', task.series, category, subcategory].filter(Boolean).join('/')
 }
 
-function restoreFileFromTask(task) {
+async function restoreFileFromTask(task) {
   if (!task.blob) return null
 
   const restoredFile =
@@ -26,6 +26,10 @@ function restoreFileFromTask(task) {
         })
 
   const metadata = task.status === AI_TASK_STATUS.COMPLETED ? task.result : null
+  const thumbnail =
+    typeof previewManager.createThumbnail === 'function'
+      ? await previewManager.createThumbnail(task.fileId, restoredFile)
+      : previewManager.createPreview(task.fileId, restoredFile)
 
   return {
     id: task.fileId,
@@ -36,7 +40,8 @@ function restoreFileFromTask(task) {
     size: restoredFile.size,
     originalSize: task.originalSize ?? restoredFile.size,
     compressed: Boolean(task.compressed),
-    preview: previewManager.createPreview(task.fileId, restoredFile),
+    thumbnail,
+    preview: thumbnail,
     status: 'pending',
     progress: 0,
     error: null,
@@ -123,8 +128,9 @@ export const useUploadSessionStore = defineStore('upload-session', () => {
     for (const task of taskStore.tasks) {
       if (!task.fileId || files.value.some(file => file.id === task.fileId)) continue
 
-      const uploadFile = restoreFileFromTask(task)
+      const uploadFile = await restoreFileFromTask(task)
       if (!uploadFile) continue
+      if (files.value.some(file => file.id === task.fileId)) continue
       files.value.push(uploadFile)
       restored.push(uploadFile)
     }

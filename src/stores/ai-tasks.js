@@ -85,6 +85,36 @@ export const useAiTasksStore = defineStore('ai-tasks', () => {
   )
   const pendingCount = computed(() => queuedTasks.value.length + activeTasks.value.length)
 
+  const taskByFileId = computed(() => {
+    const map = new Map()
+    for (const task of tasks.value) {
+      if (task.fileId && !map.has(task.fileId)) {
+        map.set(task.fileId, task)
+      }
+    }
+    return map
+  })
+
+  const sortedQueuedTasks = computed(() =>
+    queuedTasks.value.slice().sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))
+  )
+
+  const queuedPositionByFileId = computed(() => {
+    const map = new Map()
+    sortedQueuedTasks.value.forEach((task, index) => {
+      if (task.fileId) map.set(task.fileId, index + 1)
+    })
+    return map
+  })
+
+  const queuedPositionByTaskId = computed(() => {
+    const map = new Map()
+    sortedQueuedTasks.value.forEach((task, index) => {
+      if (task.id) map.set(task.id, index + 1)
+    })
+    return map
+  })
+
   function sortTasks() {
     tasks.value.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))
   }
@@ -245,7 +275,7 @@ export const useAiTasksStore = defineStore('ai-tasks', () => {
   }
 
   function getTaskByFileId(fileId) {
-    return tasks.value.find(task => task.fileId === fileId) || null
+    return taskByFileId.value.get(fileId) || null
   }
 
   return {
@@ -258,6 +288,9 @@ export const useAiTasksStore = defineStore('ai-tasks', () => {
     completedTasks,
     failedTasks,
     pendingCount,
+    taskByFileId,
+    queuedPositionByFileId,
+    queuedPositionByTaskId,
     initialize,
     createTask,
     updateTask,

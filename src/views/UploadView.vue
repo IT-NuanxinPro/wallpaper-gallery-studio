@@ -1,153 +1,140 @@
 <template>
-  <MainLayout>
-    <div v-if="pageLoading" class="upload-view__loading">
-      <div class="loading-spinner">
-        <div class="spinner"></div>
-        <p class="loading-text">加载中...</p>
+  <div v-if="pageLoading" class="upload-view__loading">
+    <div class="loading-spinner">
+      <div class="spinner"></div>
+      <p class="loading-text">加载中...</p>
+    </div>
+  </div>
+
+  <div v-else ref="viewRef" class="upload-view">
+    <el-alert
+      v-if="authStore.permissionChecked && !authStore.canUpload"
+      type="warning"
+      :closable="false"
+      class="upload-view__readonly-alert"
+    >
+      <template #title>
+        <span>只读模式 · 当前账号没有上传权限，仅可浏览分类</span>
+      </template>
+    </el-alert>
+
+    <div class="upload-view__header">
+      <div class="upload-view__title-area">
+        <h1 class="upload-view__title">图片上传</h1>
+        <p class="upload-view__subtitle">选择图片，整理分类并提交发布。</p>
       </div>
     </div>
 
-    <div v-else ref="viewRef" class="upload-view">
-      <el-alert
-        v-if="authStore.permissionChecked && !authStore.canUpload"
-        type="warning"
-        :closable="false"
-        class="upload-view__readonly-alert"
-      >
-        <template #title>
-          <span>只读模式 · 当前账号没有上传权限，仅可浏览分类</span>
-        </template>
-      </el-alert>
+    <component :is="LocalCollectionStatus" v-if="LocalCollectionStatus" @series="selectSeries" />
+    <div class="upload-view__content" data-scroll-region>
+      <CategorySidebar
+        :key="treeKey"
+        :series="series"
+        :tree-data="treeData"
+        :loading="loading"
+        :syncing="syncingCategories"
+        :target-path="uploadStore.targetPath"
+        :load-node="loadNode"
+        class="upload-view__categories"
+        @select-series="selectSeries"
+        @select-category="handleCategorySelect"
+        @create="showModal = true"
+        @delete="handleDeleteCategory"
+        @refresh="handleRefreshCategories"
+      />
 
-      <div class="upload-view__header">
-        <div class="upload-view__title-area">
-          <div class="upload-view__title-main">
-            <h1 class="upload-view__title">图片上传</h1>
-          </div>
-          <p class="upload-view__subtitle">选择图片，整理分类并提交发布。</p>
-        </div>
-
-        <div class="upload-view__meta">
-          <span class="upload-view__meta-chip">AI 智能分类</span>
-          <span class="upload-view__meta-chip">{{ currentSeriesLabel }}</span>
-          <span
-            class="upload-view__meta-chip upload-view__meta-chip--highlight"
-            :title="currentContextLabel"
-          >
-            {{ currentContextLabel }}
-          </span>
-        </div>
+      <div class="upload-view__center">
+        <UploadPanel
+          :files="uploadStore.files"
+          :selected-id="previewFile?.id"
+          :uploading="uploading"
+          :progress="uploadStore.totalProgress"
+          :error-count="uploadStore.errorFiles.length"
+          :current-series="series"
+          :ai-analyzing="uploadStore.aiAnalyzing"
+          :ai-analyzing-count="uploadStore.aiAnalyzingCount"
+          :metadata-status="uploadStore.metadataStatus"
+          :can-upload="authStore.canUpload"
+          @add-files="addFiles"
+          @remove="uploadStore.removeFile"
+          @remove-batch="uploadStore.removeFiles"
+          @clear="uploadStore.clearFiles"
+          @retry="handleRetry"
+          @upload="handleUpload"
+          @select="selectPreview"
+          @change-target="handleChangeTarget"
+          @series-change="handleSeriesChange"
+          @retry-metadata="handleRetryMetadata"
+          @apply-all-ai="handleApplyAllAi"
+          @edit-ai="handleEditAI"
+        >
+          <template v-if="scheduleEnabled && authStore.canUpload" #schedule>
+            <ScheduleLauncher
+              :files="uploadStore.pendingFiles"
+              :disabled="uploading || uploadStore.aiAnalyzing"
+              @frozen="handleScheduleFrozen"
+              @busy="handleScheduleBusy"
+            />
+          </template>
+        </UploadPanel>
       </div>
 
-      <component :is="LocalCollectionStatus" v-if="LocalCollectionStatus" @series="selectSeries" />
-      <div class="upload-view__content" data-scroll-region>
-        <CategorySidebar
-          :key="treeKey"
-          :series="series"
-          :tree-data="treeData"
-          :loading="loading"
-          :syncing="syncingCategories"
-          :target-path="uploadStore.targetPath"
-          :load-node="loadNode"
-          class="upload-view__categories"
-          @select-series="selectSeries"
-          @select-category="handleCategorySelect"
-          @create="showModal = true"
-          @delete="handleDeleteCategory"
-          @refresh="handleRefreshCategories"
-        />
+      <aside class="upload-view__sidebar" data-scroll-region>
+        <section class="upload-view__overview">
+          <div class="upload-view__overview-header">
+            <div>
+              <h2 class="upload-view__overview-title">分类与配额</h2>
+            </div>
+            <div class="upload-view__overview-actions">
+              <button class="upload-view__overview-btn" @click="refreshStats">刷新</button>
+              <button class="upload-view__overview-btn" @click="showHistoryModal = true">
+                历史
+              </button>
+            </div>
+          </div>
 
-        <div class="upload-view__center">
-          <UploadPanel
-            :files="uploadStore.files"
-            :selected-id="previewFile?.id"
-            :uploading="uploading"
-            :progress="uploadStore.totalProgress"
-            :error-count="uploadStore.errorFiles.length"
-            :current-series="series"
-            :ai-analyzing="uploadStore.aiAnalyzing"
-            :ai-analyzing-count="uploadStore.aiAnalyzingCount"
-            :metadata-status="uploadStore.metadataStatus"
-            :can-upload="authStore.canUpload"
-            @add-files="addFiles"
-            @remove="uploadStore.removeFile"
-            @remove-batch="uploadStore.removeFiles"
-            @clear="uploadStore.clearFiles"
-            @retry="handleRetry"
-            @upload="handleUpload"
-            @select="selectPreview"
-            @change-target="handleChangeTarget"
-            @series-change="handleSeriesChange"
-            @retry-metadata="handleRetryMetadata"
-            @apply-all-ai="handleApplyAllAi"
-            @edit-ai="handleEditAI"
-          >
-            <template v-if="scheduleEnabled && authStore.canUpload" #schedule>
-              <ScheduleLauncher
-                :files="uploadStore.pendingFiles"
-                :disabled="uploading || uploadStore.aiAnalyzing"
-                @frozen="handleScheduleFrozen"
-                @busy="handleScheduleBusy"
-              />
-            </template>
-          </UploadPanel>
-        </div>
-
-        <aside ref="sidebarRef" class="upload-view__sidebar" data-scroll-region>
-          <section ref="overviewRef" class="upload-view__overview">
-            <div class="upload-view__overview-header">
+          <div class="upload-view__overview-grid">
+            <div class="upload-view__overview-item">
               <div>
-                <h2 class="upload-view__overview-title">分类与配额</h2>
-              </div>
-              <div class="upload-view__overview-actions">
-                <button class="upload-view__overview-btn" @click="refreshStats">刷新</button>
-                <button class="upload-view__overview-btn" @click="showHistoryModal = true">
-                  历史
-                </button>
+                <span class="upload-view__overview-item-label">电脑</span>
+                <strong class="upload-view__overview-item-value">{{ stats.desktop }}</strong>
               </div>
             </div>
-
-            <div class="upload-view__overview-grid">
-              <div class="upload-view__overview-item">
-                <div>
-                  <span class="upload-view__overview-item-label">电脑</span>
-                  <strong class="upload-view__overview-item-value">{{ stats.desktop }}</strong>
-                </div>
-              </div>
-              <div class="upload-view__overview-item">
-                <div>
-                  <span class="upload-view__overview-item-label">手机</span>
-                  <strong class="upload-view__overview-item-value">{{ stats.mobile }}</strong>
-                </div>
-              </div>
-              <div class="upload-view__overview-item">
-                <div>
-                  <span class="upload-view__overview-item-label">头像</span>
-                  <strong class="upload-view__overview-item-value">{{ stats.avatar }}</strong>
-                </div>
-              </div>
-              <div class="upload-view__overview-item upload-view__overview-item--api">
-                <div>
-                  <span class="upload-view__overview-item-label">API 剩余</span>
-                  <strong class="upload-view__overview-item-value">
-                    {{ rateLimit.remaining }}/{{ rateLimit.limit }}
-                  </strong>
-                </div>
+            <div class="upload-view__overview-item">
+              <div>
+                <span class="upload-view__overview-item-label">手机</span>
+                <strong class="upload-view__overview-item-value">{{ stats.mobile }}</strong>
               </div>
             </div>
-
-            <div class="upload-view__quota">
-              <div class="upload-view__quota-bar">
-                <div class="upload-view__quota-fill" :style="{ width: quotaPercent + '%' }"></div>
+            <div class="upload-view__overview-item">
+              <div>
+                <span class="upload-view__overview-item-label">头像</span>
+                <strong class="upload-view__overview-item-value">{{ stats.avatar }}</strong>
               </div>
-              <span class="upload-view__quota-text">当前可用额度 {{ quotaPercent }}%</span>
             </div>
-          </section>
+            <div class="upload-view__overview-item upload-view__overview-item--api">
+              <div>
+                <span class="upload-view__overview-item-label">API 剩余</span>
+                <strong class="upload-view__overview-item-value">
+                  {{ rateLimit.remaining }}/{{ rateLimit.limit }}
+                </strong>
+              </div>
+            </div>
+          </div>
 
-          <div
-            ref="previewPanelRef"
-            class="upload-view__accordion-panel upload-view__preview-panel"
-          >
+          <div class="upload-view__quota">
+            <div class="upload-view__quota-bar">
+              <div class="upload-view__quota-fill" :style="{ width: quotaPercent + '%' }"></div>
+            </div>
+            <span class="upload-view__quota-text">当前可用额度 {{ quotaPercent }}%</span>
+          </div>
+        </section>
+
+        <div
+          class="upload-view__accordion"
+          :class="`upload-view__accordion--${activeSidebarPanel}`"
+        >
+          <div class="upload-view__accordion-panel upload-view__preview-panel">
             <ImagePreview
               :file="previewFile"
               :collapsed="activeSidebarPanel !== 'preview'"
@@ -155,89 +142,75 @@
               @toggle="openSidebarPanel('preview')"
             />
           </div>
-          <div
-            ref="workflowPanelRef"
-            class="upload-view__accordion-panel upload-view__workflow-panel"
-          >
+          <div class="upload-view__accordion-panel upload-view__workflow-panel">
             <WorkflowPanel
               :collapsed="activeSidebarPanel !== 'workflow'"
               class="upload-view__workflow"
               @toggle="openSidebarPanel('workflow')"
             />
           </div>
-        </aside>
-      </div>
-
-      <CreateCategoryModal
-        :visible="showModal"
-        :parent-category="selectedL1"
-        :creating="creating"
-        @close="showModal = false"
-        @create="createCategory"
-      />
-
-      <UploadProgressModal
-        v-model="showProgressModal"
-        :files="uploadStore.files"
-        :uploading="uploading"
-        :current-index="uploadStore.currentFileIndex"
-        :metadata-status="uploadStore.metadataStatus"
-        :metadata-error="uploadStore.metadataError"
-        @retry="handleRetry"
-        @retry-metadata="handleRetryMetadata"
-        @close="showProgressModal = false"
-      />
-
-      <ReleaseHistoryModal
-        :visible="showHistoryModal"
-        :stats-data="workflowStore.statsData"
-        @close="showHistoryModal = false"
-      />
-
-      <TargetSelectModal
-        :visible="showTargetModal"
-        :file="targetEditFile"
-        :current-series="series"
-        @close="showTargetModal = false"
-        @confirm="handleTargetConfirm"
-      />
-
-      <DeleteCategoryModal
-        :visible="showDeleteModal"
-        :category-name="deleteTarget.data?.name || ''"
-        :has-sub-dirs="deleteTarget.hasSubDirs"
-        :has-images="deleteTarget.hasImages"
-        :deleting="deleting"
-        @close="showDeleteModal = false"
-        @confirm="confirmDeleteCategory"
-      />
-
-      <EditAIResultModal
-        :visible="showEditAIModal"
-        :file="editAIFile"
-        :saving="savingAI"
-        @close="closeEditAIModal"
-        @save="handleSaveAIResult"
-      />
+        </div>
+      </aside>
     </div>
-  </MainLayout>
+
+    <CreateCategoryModal
+      :visible="showModal"
+      :parent-category="selectedL1"
+      :creating="creating"
+      @close="showModal = false"
+      @create="createCategory"
+    />
+
+    <UploadProgressModal
+      v-model="showProgressModal"
+      :files="uploadStore.files"
+      :uploading="uploading"
+      :current-index="uploadStore.currentFileIndex"
+      :metadata-status="uploadStore.metadataStatus"
+      :metadata-error="uploadStore.metadataError"
+      @retry="handleRetry"
+      @retry-metadata="handleRetryMetadata"
+      @close="showProgressModal = false"
+    />
+
+    <ReleaseHistoryModal
+      :visible="showHistoryModal"
+      :stats-data="workflowStore.statsData"
+      @close="showHistoryModal = false"
+    />
+
+    <TargetSelectModal
+      :visible="showTargetModal"
+      :file="targetEditFile"
+      :current-series="series"
+      @close="showTargetModal = false"
+      @confirm="handleTargetConfirm"
+    />
+
+    <DeleteCategoryModal
+      :visible="showDeleteModal"
+      :category-name="deleteTarget.data?.name || ''"
+      :has-sub-dirs="deleteTarget.hasSubDirs"
+      :has-images="deleteTarget.hasImages"
+      :deleting="deleting"
+      @close="showDeleteModal = false"
+      @confirm="confirmDeleteCategory"
+    />
+
+    <EditAIResultModal
+      :visible="showEditAIModal"
+      :file="editAIFile"
+      :saving="savingAI"
+      @close="closeEditAIModal"
+      @save="handleSaveAIResult"
+    />
+  </div>
 </template>
 
 <script setup>
-import {
-  ref,
-  reactive,
-  computed,
-  watch,
-  onMounted,
-  onUnmounted,
-  nextTick,
-  defineAsyncComponent
-} from 'vue'
+import { ref, reactive, computed, watch, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
 import { ElMessage } from 'element-plus'
 import { onBeforeRouteLeave } from 'vue-router'
-import { gsap } from 'gsap'
-import MainLayout from '@/components/MainLayout.vue'
 import { isLocalCollectionEnabled } from '@/features/local-collection/availability'
 const LocalCollectionStatus =
   import.meta.env.DEV && isLocalCollectionEnabled()
@@ -303,10 +276,6 @@ onBeforeRouteLeave(() => {
 })
 
 const viewRef = ref(null)
-const sidebarRef = ref(null)
-const overviewRef = ref(null)
-const previewPanelRef = ref(null)
-const workflowPanelRef = ref(null)
 const forceCategoryFetch = ref(false)
 const pageLoading = ref(false)
 const series = ref('desktop')
@@ -338,67 +307,6 @@ const rateLimit = computed(() => uploadStore.getRateLimit())
 const quotaPercent = computed(() =>
   Math.round((rateLimit.value.remaining / rateLimit.value.limit) * 100)
 )
-
-const aiConfig = computed(() => uploadStore.getCurrentAiConfig())
-const currentSeriesLabel = computed(() => {
-  const labels = {
-    desktop: '电脑壁纸',
-    mobile: '手机壁纸',
-    avatar: '头像壁纸'
-  }
-
-  return labels[series.value] || '未选择'
-})
-const currentContextLabel = computed(() => `模型 · ${aiConfig.value?.modelName || '未选择模型'}`)
-
-const SIDEBAR_COLLAPSED_HEIGHT = 52
-
-function getSidebarGap() {
-  const sidebarEl = sidebarRef.value
-  if (!sidebarEl) return 16
-  const styles = window.getComputedStyle(sidebarEl)
-  return Number.parseFloat(styles.gap || styles.rowGap || '16') || 16
-}
-
-function getExpandedSidebarHeight() {
-  const sidebarEl = sidebarRef.value
-  const overviewEl = overviewRef.value
-
-  if (!sidebarEl || !overviewEl) return 320
-
-  const gap = getSidebarGap()
-  const available =
-    sidebarEl.clientHeight - overviewEl.offsetHeight - gap * 2 - SIDEBAR_COLLAPSED_HEIGHT
-
-  return Math.max(available, 320)
-}
-
-async function syncSidebarAccordion(animated = true) {
-  await nextTick()
-
-  const previewEl = previewPanelRef.value
-  const workflowEl = workflowPanelRef.value
-  if (!previewEl || !workflowEl) return
-
-  const expandedHeight = getExpandedSidebarHeight()
-  const duration =
-    animated && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0.24 : 0
-  const ease = 'expo.inOut'
-
-  gsap.killTweensOf([previewEl, workflowEl])
-
-  if (activeSidebarPanel.value === 'preview') {
-    gsap.to(previewEl, { height: expandedHeight, duration, ease })
-    gsap.to(workflowEl, { height: SIDEBAR_COLLAPSED_HEIGHT, duration, ease })
-  } else {
-    gsap.to(previewEl, { height: SIDEBAR_COLLAPSED_HEIGHT, duration, ease })
-    gsap.to(workflowEl, { height: expandedHeight, duration, ease })
-  }
-}
-
-function handleSidebarResize() {
-  syncSidebarAccordion(false)
-}
 
 function clearCategoryCaches() {
   clearUploadCategoryTreeCache()
@@ -672,10 +580,6 @@ function openSidebarPanel(panel) {
   activeSidebarPanel.value = panel
 }
 
-watch(activeSidebarPanel, () => {
-  syncSidebarAccordion(true)
-})
-
 function handleChangeTarget(file) {
   targetEditFile.value = file
   showTargetModal.value = true
@@ -934,9 +838,6 @@ onMounted(async () => {
 
     await Promise.all([loadRootCategories(), refreshStats()])
 
-    await syncSidebarAccordion(false)
-    window.addEventListener('resize', handleSidebarResize)
-
     console.log('[UploadView] 数据加载完成')
   } catch (err) {
     console.error('加载失败:', err)
@@ -951,21 +852,23 @@ onUnmounted(() => {
   uploadStore.cleanup()
 
   clearCategoryCaches()
-
-  window.removeEventListener('resize', handleSidebarResize)
-  gsap.killTweensOf([previewPanelRef.value, workflowPanelRef.value])
 })
 
 watch(series, () => {
   selectedL1.value = ''
 })
 watch(
-  () => uploadStore.files,
-  files => {
-    if (files.length > 0 && !previewFile.value) previewFile.value = files[0]
-    else if (files.length === 0) previewFile.value = null
-  },
-  { deep: true }
+  () => uploadStore.files.map(f => f.id).join('\0'),
+  () => {
+    const files = uploadStore.files
+    if (files.length === 0) {
+      previewFile.value = null
+      return
+    }
+    if (!previewFile.value || !files.some(f => f.id === previewFile.value.id)) {
+      previewFile.value = files[0]
+    }
+  }
 )
 </script>
 
@@ -1009,7 +912,7 @@ watch(
   height: 100%;
   min-height: 0;
   padding: 0;
-  gap: 24px;
+  gap: 16px;
   overflow: hidden;
   min-width: 0;
 }
@@ -1018,49 +921,30 @@ watch(
 }
 .upload-view__header {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 20px;
+  gap: 16px;
   flex-shrink: 0;
 }
 .upload-view__title-area {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
   min-width: 0;
 }
 .upload-view__title {
   margin: 0;
-  font-size: 24px;
+  font-size: 20px;
   font-weight: 600;
   letter-spacing: -0.02em;
   color: var(--studio-text, #f3f4f6);
 }
 .upload-view__subtitle {
-  margin: 8px 0 0;
-  color: var(--studio-muted, #a1a6b0);
-  font-size: 13px;
-  line-height: 1.5;
-}
-.upload-view__meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px 14px;
-  max-width: 560px;
-}
-.upload-view__meta-chip {
-  display: inline-flex;
-  max-width: 100%;
+  margin: 0;
   color: var(--studio-muted, #a1a6b0);
   font-size: 12px;
-  line-height: 1.6;
-  overflow-wrap: anywhere;
-}
-.upload-view__meta-chip + .upload-view__meta-chip {
-  padding-left: 14px;
-  border-left: 1px solid var(--studio-border, #30343b);
-}
-.upload-view__meta-chip--highlight {
-  color: var(--studio-text, #f3f4f6);
+  line-height: 1.5;
 }
 .upload-view__content {
   display: grid;
@@ -1092,10 +976,22 @@ watch(
   overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
+}
+.upload-view__accordion {
+  flex: 1;
+  min-height: 332px;
+  display: grid;
+  gap: 14px;
+  transition: grid-template-rows 220ms var(--studio-ease-out);
+}
+.upload-view__accordion--preview {
+  grid-template-rows: 1fr 52px;
+}
+.upload-view__accordion--workflow {
+  grid-template-rows: 52px 1fr;
 }
 .upload-view__accordion-panel {
-  flex-shrink: 0;
   overflow: hidden;
   min-height: 0;
 }
@@ -1203,12 +1099,6 @@ watch(
   .upload-view__content {
     grid-template-columns: minmax(200px, 220px) minmax(0, 1fr) minmax(240px, 270px);
   }
-  .upload-view__header {
-    align-items: flex-start;
-  }
-  .upload-view__meta {
-    max-width: 420px;
-  }
 }
 @media (max-width: 1100px) {
   .upload-view__content {
@@ -1224,6 +1114,9 @@ watch(
     grid-column: 1 / -1;
     overflow: visible;
     height: auto;
+  }
+  .upload-view__accordion {
+    min-height: 420px;
   }
   .upload-view__overview-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1246,14 +1139,11 @@ watch(
 @media (max-width: 760px) {
   .upload-view {
     padding: 0;
-    gap: 20px;
+    gap: 14px;
   }
   .upload-view__header {
     flex-direction: column;
-    gap: 14px;
-  }
-  .upload-view__meta {
-    justify-content: flex-start;
+    gap: 8px;
   }
   .upload-view__content {
     grid-template-columns: 1fr;
@@ -1298,6 +1188,9 @@ watch(
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .upload-view__accordion {
+    transition: none;
+  }
   .spinner {
     animation-duration: 2s;
   }

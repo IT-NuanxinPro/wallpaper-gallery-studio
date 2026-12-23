@@ -1,129 +1,127 @@
 <template>
-  <el-tooltip placement="top" :disabled="!file.aiMetadata" popper-class="upload-panel__ai-tooltip">
-    <template #content>
-      <div class="ai-tooltip-content">
-        <div v-if="aiFilename" class="ai-tooltip-section">
-          <span class="ai-tooltip-label">🤖 AI 文件名</span>
-          <span class="ai-tooltip-value">{{ aiFilename }}</span>
-        </div>
-        <div class="ai-tooltip-section">
-          <span class="ai-tooltip-label">📁 推荐分类</span>
-          <span class="ai-tooltip-value">{{ aiCategory }}</span>
-        </div>
-        <div v-if="file.aiMetadata?.description" class="ai-tooltip-section">
-          <span class="ai-tooltip-label">📝 描述</span>
-          <span class="ai-tooltip-value">{{ file.aiMetadata.description }}</span>
-        </div>
-        <div v-if="aiKeywords.length > 0" class="ai-tooltip-section">
-          <span class="ai-tooltip-label">🏷️ 关键词</span>
-          <div class="ai-tooltip-tags">
-            <span v-for="tag in aiKeywords" :key="tag" class="ai-tooltip-tag">
-              {{ tag }}
-            </span>
-          </div>
-        </div>
-      </div>
-    </template>
+  <div
+    class="upload-file-item"
+    :class="[
+      `upload-file-item--${file.status}`,
+      { 'upload-file-item--selected': isSelected },
+      { 'upload-file-item--checked': isChecked }
+    ]"
+    :title="cardTitle"
+    @click="$emit('select', file)"
+  >
+    <el-checkbox
+      v-if="showCheckbox"
+      :model-value="isChecked"
+      class="upload-file-item__checkbox"
+      @click.stop
+      @update:model-value="$emit('toggle-check', file.id)"
+    />
+
+    <img
+      :src="file.thumbnail || file.preview"
+      class="upload-file-item__img"
+      draggable="false"
+      decoding="async"
+      loading="lazy"
+    />
 
     <div
-      class="upload-file-item"
-      :class="[
-        `upload-file-item--${file.status}`,
-        { 'upload-file-item--selected': isSelected },
-        { 'upload-file-item--checked': isChecked }
-      ]"
-      @click="$emit('select', file)"
+      v-if="aiTaskBadge"
+      class="upload-file-item__ai-task"
+      :class="`upload-file-item__ai-task--${aiTaskBadge.tone}`"
+      :title="aiTaskBadge.title"
     >
-      <el-checkbox
-        v-if="showCheckbox"
-        :model-value="isChecked"
-        class="upload-file-item__checkbox"
-        @click.stop
-        @update:model-value="$emit('toggle-check', file.id)"
-      />
-
-      <img :src="file.preview" class="upload-file-item__img" draggable="false" />
-
-      <div
-        v-if="aiTaskBadge"
-        class="upload-file-item__ai-task"
-        :class="`upload-file-item__ai-task--${aiTaskBadge.tone}`"
-        :title="aiTaskBadge.title"
-      >
-        <span v-if="aiTaskBadge.loading" class="upload-file-item__ai-task-spinner"></span>
-        <span>{{ aiTaskBadge.text }}</span>
-      </div>
-
-      <div v-if="file.status === 'uploading'" class="upload-file-item__overlay">
-        <el-progress type="circle" :percentage="file.progress" :width="36" :stroke-width="3" />
-      </div>
-
-      <span
-        v-else-if="file.status === 'success'"
-        class="upload-file-item__badge upload-file-item__badge--success"
-      >
-        ✓
-      </span>
-      <span
-        v-else-if="file.status === 'error'"
-        class="upload-file-item__badge upload-file-item__badge--error"
-      >
-        !
-      </span>
-
-      <button
-        v-if="file.status === 'pending' || file.status === 'error'"
-        class="upload-file-item__remove"
-        :title="file.localSource ? '删除此图片及本地源文件' : '移出上传列表'"
-        @click.stop="$emit('remove', file.id)"
-      >
-        ×
-      </button>
-
-      <button
-        v-if="file.status === 'pending' && file.aiMetadata"
-        class="upload-file-item__edit-ai"
-        title="编辑 AI 分析结果"
-        @click.stop="$emit('edit-ai', file)"
-      >
-        ✏️
-      </button>
-
-      <div
-        v-if="file.status === 'pending' && file.targetPath"
-        class="upload-file-item__path"
-        :class="[
-          `upload-file-item__path--${file.targetSeries}`,
-          { 'upload-file-item__path--ai': file.aiMetadata }
-        ]"
-        :title="file.targetPath"
-        @click.stop="$emit('change-target', file)"
-      >
-        <span class="upload-file-item__path-icon">{{ seriesIcon }}</span>
-        <span class="upload-file-item__path-text">{{ shortPath }}</span>
-        <span v-if="file.aiMetadata" class="upload-file-item__path-ai"> 🤖 </span>
-      </div>
-
-      <div
-        v-else-if="file.status === 'pending' && !file.targetPath"
-        class="upload-file-item__path upload-file-item__path--waiting"
-        :title="file.aiMetadata ? 'AI 分析完成，点击确认分类' : '等待 AI 分析'"
-        @click.stop="$emit('change-target', file)"
-      >
-        <span v-if="file.aiMetadata" class="upload-file-item__path-icon">🤖</span>
-        <span v-else class="upload-file-item__path-icon upload-file-item__path-icon--loading">
-          ⏳
-        </span>
-        <span class="upload-file-item__path-text">
-          {{ file.aiMetadata ? '点击确认' : '分析中...' }}
-        </span>
-      </div>
+      <span v-if="aiTaskBadge.loading" class="upload-file-item__ai-task-spinner"></span>
+      <span>{{ aiTaskBadge.text }}</span>
     </div>
-  </el-tooltip>
+
+    <div v-if="file.status === 'uploading'" class="upload-file-item__overlay">
+      <el-progress type="circle" :percentage="file.progress" :width="36" :stroke-width="3" />
+    </div>
+
+    <span
+      v-else-if="file.status === 'success'"
+      class="upload-file-item__badge upload-file-item__badge--success"
+      aria-label="上传成功"
+    >
+      <el-icon><Check /></el-icon>
+    </span>
+    <span
+      v-else-if="file.status === 'error'"
+      class="upload-file-item__badge upload-file-item__badge--error"
+      aria-label="上传失败"
+    >
+      <el-icon><WarningFilled /></el-icon>
+    </span>
+
+    <button
+      v-if="file.status === 'pending' || file.status === 'error'"
+      type="button"
+      class="upload-file-item__remove"
+      :title="file.localSource ? '删除此图片及本地源文件' : '移出上传列表'"
+      :aria-label="file.localSource ? '删除此图片及本地源文件' : '移出上传列表'"
+      @click.stop="$emit('remove', file.id)"
+    >
+      <el-icon><Close /></el-icon>
+    </button>
+
+    <button
+      v-if="file.status === 'pending' && file.aiMetadata"
+      type="button"
+      class="upload-file-item__edit-ai"
+      title="编辑 AI 分析结果"
+      aria-label="编辑 AI 分析结果"
+      @click.stop="$emit('edit-ai', file)"
+    >
+      <el-icon><EditPen /></el-icon>
+    </button>
+
+    <div
+      v-if="file.status === 'pending' && file.targetPath"
+      class="upload-file-item__path"
+      :class="[
+        `upload-file-item__path--${file.targetSeries}`,
+        { 'upload-file-item__path--ai': file.aiMetadata }
+      ]"
+      :title="file.targetPath"
+      @click.stop="$emit('change-target', file)"
+    >
+      <el-icon class="upload-file-item__path-icon"><component :is="seriesIcon" /></el-icon>
+      <span class="upload-file-item__path-text">{{ shortPath }}</span>
+      <el-icon v-if="file.aiMetadata" class="upload-file-item__path-ai"><Cpu /></el-icon>
+    </div>
+
+    <div
+      v-else-if="file.status === 'pending' && !file.targetPath"
+      class="upload-file-item__path upload-file-item__path--waiting"
+      :title="file.aiMetadata ? 'AI 分析完成，点击确认分类' : '等待 AI 分析'"
+      @click.stop="$emit('change-target', file)"
+    >
+      <el-icon v-if="file.aiMetadata" class="upload-file-item__path-icon"><Cpu /></el-icon>
+      <el-icon v-else class="upload-file-item__path-icon upload-file-item__path-icon--loading">
+        <Loading />
+      </el-icon>
+      <span class="upload-file-item__path-text">
+        {{ file.aiMetadata ? '点击确认' : '分析中...' }}
+      </span>
+    </div>
+  </div>
 </template>
 
 <script setup>
 import { computed } from 'vue'
+import {
+  Check,
+  Close,
+  Cpu,
+  EditPen,
+  Folder,
+  Iphone,
+  Loading,
+  Monitor,
+  User,
+  WarningFilled
+} from '@element-plus/icons-vue'
 import { AI_TASK_STATUS, useAiTasksStore } from '@/stores/ai-tasks'
 
 const props = defineProps({
@@ -143,17 +141,7 @@ const showCheckbox = computed(
 
 const aiTask = computed(() => aiTasksStore.getTaskByFileId(props.file.id))
 
-const queuePosition = computed(() => {
-  const task = aiTask.value
-  if (!task || task.status !== AI_TASK_STATUS.QUEUED) return 0
-
-  const queued = aiTasksStore.tasks
-    .filter(candidate => candidate.status === AI_TASK_STATUS.QUEUED)
-    .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))
-
-  const index = queued.findIndex(candidate => candidate.id === task.id)
-  return index >= 0 ? index + 1 : 0
-})
+const queuePosition = computed(() => aiTasksStore.queuedPositionByFileId?.get(props.file.id) || 0)
 
 const aiTaskBadge = computed(() => {
   const task = aiTask.value
@@ -198,14 +186,13 @@ const aiTaskBadge = computed(() => {
   return null
 })
 
-const seriesIcon = computed(() => {
-  const icons = {
-    desktop: '🖥️',
-    mobile: '📱',
-    avatar: '👤'
-  }
-  return icons[props.file.targetSeries] || '📁'
-})
+const SERIES_ICONS = {
+  desktop: Monitor,
+  mobile: Iphone,
+  avatar: User
+}
+
+const seriesIcon = computed(() => SERIES_ICONS[props.file.targetSeries] || Folder)
 
 const shortPath = computed(() => {
   if (!props.file.targetPath) return ''
@@ -213,47 +200,17 @@ const shortPath = computed(() => {
   return parts[parts.length - 1] || parts[parts.length - 2] || props.file.targetPath
 })
 
-const aiFilename = computed(() => {
-  if (!props.file.aiMetadata) return ''
-
-  if (props.file.aiMetadata.suggestedFilename) {
-    return props.file.aiMetadata.suggestedFilename
-  }
-
-  if (
-    props.file.aiMetadata.filenameSuggestions &&
-    props.file.aiMetadata.filenameSuggestions.length > 0
-  ) {
-    return props.file.aiMetadata.filenameSuggestions[0]
-  }
-
-  if (props.file.aiMetadata.displayTitle) {
-    return props.file.aiMetadata.displayTitle
-  }
-
-  return ''
-})
-
-const aiCategory = computed(() => {
-  if (!props.file.aiMetadata) return ''
-
+const cardTitle = computed(() => {
   const metadata = props.file.aiMetadata
-  const series = metadata.series || metadata.primary || ''
-  const category = metadata.category || metadata.secondary || ''
-  const subcategory = metadata.subcategory || metadata.third || ''
-
-  const parts = []
-  if (series) parts.push(series)
-  if (category) parts.push(category)
-  if (subcategory) parts.push(subcategory)
-
-  return parts.join('/') || '未分类'
-})
-
-const aiKeywords = computed(() => {
-  if (!props.file.aiMetadata) return []
-  const keywords = props.file.aiMetadata.keywords || props.file.aiMetadata.tags || []
-  return Array.isArray(keywords) ? keywords : []
+  if (!metadata) return props.file.name || ''
+  const category = [
+    metadata.series || metadata.primary,
+    metadata.category || metadata.secondary,
+    metadata.subcategory || metadata.third
+  ]
+    .filter(Boolean)
+    .join('/')
+  return category ? `${props.file.name} · ${category}` : props.file.name || ''
 })
 </script>
 
@@ -264,24 +221,28 @@ const aiKeywords = computed(() => {
   position: relative;
   width: 100%;
   height: 100%;
-  border-radius: $radius-lg;
+  border-radius: 12px;
   overflow: hidden;
   cursor: pointer;
+  background: var(--studio-raised, #22252a);
   border: 2px solid transparent;
-  transition: all $duration-normal;
+  transition:
+    border-color 180ms var(--studio-ease-out),
+    transform 180ms var(--studio-ease-out),
+    box-shadow 180ms var(--studio-ease-out);
 
   &:hover {
-    border-color: rgba(255, 255, 255, 0.3);
-    transform: scale(1.03);
+    border-color: rgba(255, 255, 255, 0.28);
+    transform: translateY(-2px);
   }
 
   &--selected {
-    border-color: $primary-start;
-    box-shadow: 0 0 0 2px rgba($primary-start, 0.3);
+    border-color: var(--studio-accent, #a8c7fa);
+    box-shadow: 0 0 0 2px rgba(168, 199, 250, 0.26);
   }
 
   &--checked {
-    border-color: rgba($primary-start, 0.5);
+    border-color: rgba(168, 199, 250, 0.55);
 
     .upload-file-item__checkbox {
       opacity: 1;
@@ -311,35 +272,34 @@ const aiKeywords = computed(() => {
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    max-width: calc(100% - 72px);
+    max-width: calc(100% - 64px);
     padding: 4px 8px;
-    border: 1px solid rgba(255, 255, 255, 0.22);
+    border: 1px solid rgba(255, 255, 255, 0.16);
     border-radius: $radius-full;
-    color: $white;
+    color: var(--studio-text, #f3f4f6);
     font-size: 10px;
     font-weight: 600;
     line-height: 1;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    backdrop-filter: blur(10px);
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
     pointer-events: none;
 
     &--queued {
-      background: rgba(64, 73, 95, 0.82);
+      background: rgba(25, 27, 30, 0.9);
     }
 
     &--analyzing {
-      background: rgba($primary-start, 0.88);
+      background: rgba(53, 103, 168, 0.94);
     }
 
     &--retrying {
-      background: rgba($warning, 0.9);
+      background: rgba(180, 114, 18, 0.94);
     }
 
     &--failed {
-      background: rgba($danger, 0.9);
+      background: rgba(185, 56, 56, 0.94);
     }
   }
 
@@ -348,7 +308,7 @@ const aiKeywords = computed(() => {
     height: 8px;
     flex-shrink: 0;
     border: 1.5px solid rgba(255, 255, 255, 0.35);
-    border-top-color: $white;
+    border-top-color: #ffffff;
     border-radius: 50%;
     animation: ai-task-spin 0.8s linear infinite;
   }
@@ -359,20 +319,20 @@ const aiKeywords = computed(() => {
     left: 4px;
     z-index: 4;
     opacity: 0;
-    transition: opacity $duration-normal;
+    transition: opacity 160ms var(--studio-ease-out);
 
     .upload-file-item:hover & {
       opacity: 1;
     }
 
     :deep(.el-checkbox__inner) {
-      background: rgba(0, 0, 0, 0.6);
-      border-color: rgba(255, 255, 255, 0.5);
+      background: rgba(17, 18, 20, 0.72);
+      border-color: rgba(255, 255, 255, 0.45);
     }
 
     :deep(.el-checkbox__input.is-checked .el-checkbox__inner) {
-      background: $primary-start;
-      border-color: $primary-start;
+      background: var(--studio-accent, #a8c7fa);
+      border-color: var(--studio-accent, #a8c7fa);
     }
   }
 
@@ -382,54 +342,61 @@ const aiKeywords = computed(() => {
     display: flex;
     align-items: center;
     justify-content: center;
-    background: rgba(0, 0, 0, 0.7);
+    background: rgba(17, 18, 20, 0.72);
   }
 
   &__badge {
     position: absolute;
-    top: 4px;
-    right: 4px;
-    width: 18px;
-    height: 18px;
-    display: flex;
+    top: 6px;
+    right: 6px;
+    width: 20px;
+    height: 20px;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
     border-radius: 50%;
     font-size: 11px;
-    font-weight: bold;
 
     &--success {
       background: $success;
-      color: $white;
+      color: #ffffff;
     }
 
     &--error {
       background: $danger;
-      color: $white;
+      color: #ffffff;
+    }
+  }
+
+  &__remove,
+  &__edit-ai {
+    position: absolute;
+    top: 6px;
+    width: 22px;
+    height: 22px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    border-radius: 50%;
+    color: var(--studio-text, #f3f4f6);
+    font-size: 12px;
+    cursor: pointer;
+    opacity: 0;
+    transition:
+      opacity 160ms var(--studio-ease-out),
+      background-color 160ms var(--studio-ease-out),
+      transform 160ms var(--studio-ease-out);
+
+    .upload-file-item:hover &,
+    .upload-file-item--selected & {
+      opacity: 1;
     }
   }
 
   &__remove {
-    position: absolute;
-    top: 4px;
-    right: 4px;
-    width: 20px;
-    height: 20px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: rgba(0, 0, 0, 0.7);
-    border: none;
-    border-radius: 50%;
-    color: $white;
-    font-size: 14px;
-    cursor: pointer;
-    opacity: 0;
-    transition: all $duration-normal;
-
-    .upload-file-item:hover & {
-      opacity: 1;
-    }
+    right: 6px;
+    background: rgba(17, 18, 20, 0.78);
 
     &:hover {
       background: $danger;
@@ -437,30 +404,13 @@ const aiKeywords = computed(() => {
   }
 
   &__edit-ai {
-    position: absolute;
-    top: 4px;
-    right: 28px;
-    width: 20px;
-    height: 20px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: rgba(102, 126, 234, 0.8);
-    border: none;
-    border-radius: 50%;
-    color: $white;
-    font-size: 10px;
-    cursor: pointer;
-    opacity: 0;
-    transition: all $duration-normal;
-
-    .upload-file-item:hover & {
-      opacity: 1;
-    }
+    right: 32px;
+    background: rgba(53, 103, 168, 0.9);
 
     &:hover {
-      background: $primary-start;
-      transform: scale(1.1);
+      background: var(--studio-accent, #a8c7fa);
+      color: #111214;
+      transform: scale(1.06);
     }
   }
 
@@ -472,22 +422,30 @@ const aiKeywords = computed(() => {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 2px;
-    padding: 2px 6px;
-    background: rgba(0, 0, 0, 0.75);
-    color: $gray-300;
+    gap: 4px;
+    padding: 4px 6px;
+    background: rgba(17, 18, 20, 0.84);
+    color: var(--studio-text, #f3f4f6);
     font-size: 10px;
     text-align: center;
     cursor: pointer;
-    transition: all $duration-normal;
+    transition:
+      background-color 160ms var(--studio-ease-out),
+      color 160ms var(--studio-ease-out);
 
     &:hover {
-      background: rgba($primary-start, 0.8);
-      color: $white;
+      background: rgba(53, 103, 168, 0.92);
+      color: #ffffff;
     }
 
-    &-icon {
-      font-size: 9px;
+    &-icon,
+    &-ai {
+      font-size: 11px;
+      flex-shrink: 0;
+    }
+
+    &-ai {
+      color: var(--studio-accent, #a8c7fa);
     }
 
     &-text {
@@ -497,7 +455,7 @@ const aiKeywords = computed(() => {
     }
 
     &--desktop {
-      border-top: 2px solid $primary-start;
+      border-top: 2px solid var(--studio-accent, #a8c7fa);
     }
 
     &--mobile {
@@ -510,23 +468,18 @@ const aiKeywords = computed(() => {
 
     &--ai,
     &--ai:hover {
-      background: linear-gradient(145deg, rgba(31, 41, 55, 0.98), rgba(17, 24, 39, 0.98));
-      color: $white;
+      background: rgba(25, 27, 30, 0.94);
+      color: var(--studio-text, #f3f4f6);
     }
 
     &--waiting {
-      background: rgba($warning, 0.7);
-      color: $white;
+      background: rgba(180, 114, 18, 0.86);
+      color: #ffffff;
       border-top: 2px solid $warning;
     }
 
-    &-ai {
-      font-size: 9px;
-      margin-left: 2px;
-    }
-
     &-icon--loading {
-      animation: pulse 1.5s ease-in-out infinite;
+      animation: ai-task-spin 1.1s linear infinite;
     }
   }
 }
@@ -537,17 +490,18 @@ const aiKeywords = computed(() => {
   }
 }
 
-@keyframes pulse {
-  0%,
-  100% {
-    opacity: 1;
+@media (prefers-reduced-motion: reduce) {
+  .upload-file-item,
+  .upload-file-item__checkbox,
+  .upload-file-item__remove,
+  .upload-file-item__edit-ai,
+  .upload-file-item__path {
+    transition: none;
   }
-  50% {
-    opacity: 0.5;
+
+  .upload-file-item__ai-task-spinner,
+  .upload-file-item__path-icon--loading {
+    animation: none;
   }
 }
-</style>
-
-<style lang="scss">
-@use './upload-tooltip.scss';
 </style>

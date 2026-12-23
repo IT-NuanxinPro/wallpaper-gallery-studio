@@ -54,7 +54,12 @@ export function createUploadFileLifecycleService({
           }
         }
 
-        const fileHash = await hashComputer(processedFile)
+        const [fileHash, thumbnail] = await Promise.all([
+          hashComputer(processedFile),
+          typeof previewManager.createThumbnail === 'function'
+            ? previewManager.createThumbnail(id, processedFile)
+            : Promise.resolve(previewManager.createPreview(id, processedFile))
+        ])
         assertCurrent()
         let cachedAiMetadata = sessionCache.getCachedAiMetadata(fileHash) || null
         if (cachedAiMetadata?.error) {
@@ -70,7 +75,8 @@ export function createUploadFileLifecycleService({
           size: processedFile.size,
           originalSize,
           compressed,
-          preview: previewManager.createPreview(id, processedFile),
+          thumbnail,
+          preview: thumbnail,
           status: 'pending',
           progress: 0,
           error: null,

@@ -1,280 +1,273 @@
 <template>
-  <MainLayout>
-    <div class="local-collection">
-      <header class="local-collection__heading">
-        <div>
-          <h1>素材采集</h1>
-          <p>在本机发现素材，整理成批，再送到图片上传。</p>
+  <div class="local-collection">
+    <header class="local-collection__heading">
+      <div>
+        <h1>素材采集</h1>
+        <p>在本机发现素材，整理成批，再送到图片上传。</p>
+      </div>
+      <div class="local-collection__header-actions">
+        <span class="collection-connection" :class="{ 'is-connected': connected }" role="status"
+          ><i />{{ connected ? '本机已连接' : connecting ? '正在连接' : '连接已断开' }}</span
+        >
+        <el-button
+          class="local-collection__settings-toggle"
+          :icon="Setting"
+          :aria-pressed="controlsVisible"
+          @click="controlsVisible = !controlsVisible"
+          >{{ controlsVisible ? '查看素材' : '采集设置' }}</el-button
+        >
+        <el-button
+          circle
+          :icon="Refresh"
+          :loading="connecting"
+          aria-label="重新连接并刷新"
+          title="重新连接并刷新"
+          @click="connect"
+        />
+      </div>
+    </header>
+    <Transition name="studio-feedback">
+      <div v-if="error" class="collection-notice collection-notice--error" role="alert">
+        <el-icon><Warning /></el-icon><span>{{ error }}</span
+        ><el-button size="small" :loading="connecting" @click="connect">重新连接</el-button>
+      </div>
+    </Transition>
+    <div class="local-collection__workspace" :class="{ 'is-configuring': controlsVisible }">
+      <aside
+        class="local-collection__controls"
+        data-scroll-region
+        tabindex="0"
+        aria-label="采集参数滚动区"
+      >
+        <CollectionControls
+          :form="form"
+          :platforms="platforms"
+          :sources="sources"
+          :sources-loading="sourcesLoading"
+          :disabled="!connected || Boolean(busy)"
+          :running="status.running"
+          :stop-requested="status.stopRequested"
+          :busy="busy"
+          @update="updateForm"
+          @platform="changePlatform"
+          @start="startCollection"
+          @stop="stopCollection"
+        />
+        <p v-if="health.outputRoot" class="local-collection__location" :title="health.outputRoot">
+          <el-icon><FolderOpened /></el-icon>{{ health.outputRoot }}
+        </p>
+      </aside>
+      <section class="local-collection__content" aria-label="本地素材工作区">
+        <div class="collection-activity" :class="{ 'is-running': status.running }">
+          <div class="collection-activity__summary">
+            <span class="collection-activity__indicator" /><strong>{{ taskLabel }}</strong
+            ><span v-if="status.label" class="collection-activity__source">{{ status.label }}</span
+            ><el-button
+              text
+              size="small"
+              :aria-expanded="logsVisible"
+              @click="logsVisible = !logsVisible"
+              >{{ logsVisible ? '收起日志' : '查看日志' }}</el-button
+            >
+          </div>
+          <div class="collection-activity__stats">
+            <span
+              >新增 <b>{{ status.stats?.downloaded || 0 }}</b></span
+            ><span
+              >跳过 <b>{{ (status.stats?.existing || 0) + (status.stats?.filtered || 0) }}</b></span
+            ><span
+              >重复 <b>{{ status.stats?.duplicates || 0 }}</b></span
+            ><span
+              >失败 <b>{{ status.stats?.failed || 0 }}</b></span
+            >
+          </div>
+          <el-collapse-transition>
+            <pre
+              v-show="logsVisible"
+              class="collection-activity__logs"
+              data-scroll-region
+              tabindex="0"
+              aria-label="采集日志"
+              >{{ status.logs?.join('\n') || '开始采集后，运行日志会显示在这里。' }}</pre
+            >
+          </el-collapse-transition>
         </div>
-        <div class="local-collection__header-actions">
-          <span class="collection-connection" :class="{ 'is-connected': connected }" role="status"
-            ><i />{{ connected ? '本机已连接' : connecting ? '正在连接' : '连接已断开' }}</span
+        <div class="collection-tabs" role="tablist" aria-label="素材视图">
+          <button
+            v-for="item in tabs"
+            :id="`collection-tab-${item.id}`"
+            :key="item.id"
+            type="button"
+            role="tab"
+            :aria-selected="tab === item.id"
+            :aria-controls="`collection-panel-${item.id}`"
+            :tabindex="tab === item.id ? 0 : -1"
+            :class="{ 'is-active': tab === item.id }"
+            @click="selectTab(item.id)"
+            @keydown="navigateTabs($event, item.id)"
           >
+            {{ item.label }}<span v-if="item.id === 'batches'">{{ batchCounts.active }}</span
+            ><span v-else-if="item.id === 'history'">{{ batchCounts.history }}</span>
+          </button>
+        </div>
+        <div class="collection-toolbar">
+          <span>{{ tab === 'batches' || tab === 'history' ? '全部平台与图源' : sourceLabel }}</span>
           <el-button
-            class="local-collection__settings-toggle"
-            :icon="Setting"
-            :aria-pressed="controlsVisible"
-            @click="controlsVisible = !controlsVisible"
-            >{{ controlsVisible ? '查看素材' : '采集设置' }}</el-button
+            v-if="tab === 'files'"
+            size="small"
+            :icon="FolderAdd"
+            :disabled="!connected || status.running || !form.source"
+            @click="batchDialog = true"
+            >整理为批次</el-button
           >
-          <el-button
-            circle
-            :icon="Refresh"
-            :loading="connecting"
-            aria-label="重新连接并刷新"
-            title="重新连接并刷新"
-            @click="connect"
-          />
         </div>
-      </header>
-      <Transition name="studio-feedback">
-        <div v-if="error" class="collection-notice collection-notice--error" role="alert">
-          <el-icon><Warning /></el-icon><span>{{ error }}</span
-          ><el-button size="small" :loading="connecting" @click="connect">重新连接</el-button>
-        </div>
-      </Transition>
-      <div class="local-collection__workspace" :class="{ 'is-configuring': controlsVisible }">
-        <aside
-          class="local-collection__controls"
+        <div
+          :id="`collection-panel-${tab}`"
+          class="collection-scroll"
+          role="tabpanel"
+          :aria-labelledby="`collection-tab-${tab}`"
           data-scroll-region
           tabindex="0"
-          aria-label="采集参数滚动区"
+          :aria-busy="dataLoading || batchesLoading"
         >
-          <CollectionControls
-            :form="form"
-            :platforms="platforms"
-            :sources="sources"
-            :sources-loading="sourcesLoading"
-            :disabled="!connected || Boolean(busy)"
-            :running="status.running"
-            :stop-requested="status.stopRequested"
-            :busy="busy"
-            @update="updateForm"
-            @platform="changePlatform"
-            @start="startCollection"
-            @stop="stopCollection"
-          />
-          <p v-if="health.outputRoot" class="local-collection__location" :title="health.outputRoot">
-            <el-icon><FolderOpened /></el-icon>{{ health.outputRoot }}
-          </p>
-        </aside>
-        <section class="local-collection__content" aria-label="本地素材工作区">
-          <div class="collection-activity" :class="{ 'is-running': status.running }">
-            <div class="collection-activity__summary">
-              <span class="collection-activity__indicator" /><strong>{{ taskLabel }}</strong
-              ><span v-if="status.label" class="collection-activity__source">{{
-                status.label
-              }}</span
-              ><el-button
-                text
-                size="small"
-                :aria-expanded="logsVisible"
-                @click="logsVisible = !logsVisible"
-                >{{ logsVisible ? '收起日志' : '查看日志' }}</el-button
-              >
-            </div>
-            <div class="collection-activity__stats">
+          <template v-if="tab === 'batches' || tab === 'history'">
+            <CollectionBatches
+              :batches="tab === 'history' ? historyBatches : activeBatches"
+              :history="tab === 'history'"
+              :disabled="!connected"
+              :busy="busy"
+              :thumbnail-url="api.thumbnailUrl"
+              @import="importBatch"
+              @preview="openBatchImages"
+              @clean="cleanBatch"
+            />
+            <div v-if="batches.length || batchesHasMore" class="collection-load-more">
               <span
-                >新增 <b>{{ status.stats?.downloaded || 0 }}</b></span
-              ><span
-                >跳过
-                <b>{{ (status.stats?.existing || 0) + (status.stats?.filtered || 0) }}</b></span
-              ><span
-                >重复 <b>{{ status.stats?.duplicates || 0 }}</b></span
-              ><span
-                >失败 <b>{{ status.stats?.failed || 0 }}</b></span
+                >已显示 {{ tab === 'history' ? historyBatches.length : activeBatches.length }} /
+                {{ tab === 'history' ? batchCounts.history : batchCounts.active }} 个批次</span
+              >
+              <el-button
+                v-if="batchesHasMore"
+                :loading="batchesLoading"
+                :disabled="!connected"
+                @click="loadMoreBatches"
+                >加载更多批次</el-button
               >
             </div>
-            <el-collapse-transition>
-              <pre
-                v-show="logsVisible"
-                class="collection-activity__logs"
-                data-scroll-region
-                tabindex="0"
-                aria-label="采集日志"
-                >{{ status.logs?.join('\n') || '开始采集后，运行日志会显示在这里。' }}</pre
+          </template>
+          <template v-else-if="tab === 'files'">
+            <div v-if="!files.length" class="collection-empty">
+              <el-icon :size="34"><Picture /></el-icon>
+              <h3>当前图源还没有本地素材</h3>
+              <p>采集后可在这里预览图片，已有素材也可以整理为批次。</p>
+            </div>
+            <div v-else class="collection-gallery">
+              <figure
+                v-for="file in files"
+                :key="file.sourceItemId"
+                class="collection-gallery__item"
               >
-            </el-collapse-transition>
-          </div>
-          <div class="collection-tabs" role="tablist" aria-label="素材视图">
-            <button
-              v-for="item in tabs"
-              :id="`collection-tab-${item.id}`"
-              :key="item.id"
-              type="button"
-              role="tab"
-              :aria-selected="tab === item.id"
-              :aria-controls="`collection-panel-${item.id}`"
-              :tabindex="tab === item.id ? 0 : -1"
-              :class="{ 'is-active': tab === item.id }"
-              @click="selectTab(item.id)"
-              @keydown="navigateTabs($event, item.id)"
-            >
-              {{ item.label }}<span v-if="item.id === 'batches'">{{ batchCounts.active }}</span
-              ><span v-else-if="item.id === 'history'">{{ batchCounts.history }}</span>
-            </button>
-          </div>
-          <div class="collection-toolbar">
-            <span>{{
-              tab === 'batches' || tab === 'history' ? '全部平台与图源' : sourceLabel
-            }}</span>
-            <el-button
-              v-if="tab === 'files'"
-              size="small"
-              :icon="FolderAdd"
-              :disabled="!connected || status.running || !form.source"
-              @click="batchDialog = true"
-              >整理为批次</el-button
-            >
-          </div>
-          <div
-            :id="`collection-panel-${tab}`"
-            class="collection-scroll"
-            role="tabpanel"
-            :aria-labelledby="`collection-tab-${tab}`"
-            data-scroll-region
-            tabindex="0"
-            :aria-busy="dataLoading || batchesLoading"
-          >
-            <template v-if="tab === 'batches' || tab === 'history'">
-              <CollectionBatches
-                :batches="tab === 'history' ? historyBatches : activeBatches"
-                :history="tab === 'history'"
-                :disabled="!connected"
-                :busy="busy"
-                :thumbnail-url="api.thumbnailUrl"
-                @import="importBatch"
-                @preview="openBatchImages"
-                @clean="cleanBatch"
-              />
-              <div v-if="batches.length || batchesHasMore" class="collection-load-more">
-                <span
-                  >已显示 {{ tab === 'history' ? historyBatches.length : activeBatches.length }} /
-                  {{ tab === 'history' ? batchCounts.history : batchCounts.active }} 个批次</span
+                <el-image
+                  :src="api.thumbnailUrl(fileIdentity(file))"
+                  :preview-src-list="[api.imageUrl(fileIdentity(file))]"
+                  preview-teleported
+                  fit="cover"
+                  loading="lazy"
+                  :alt="file.title || file.filename"
+                  ><template #error
+                    ><div class="collection-gallery__missing">预览暂不可用</div></template
+                  ></el-image
                 >
-                <el-button
-                  v-if="batchesHasMore"
-                  :loading="batchesLoading"
-                  :disabled="!connected"
-                  @click="loadMoreBatches"
-                  >加载更多批次</el-button
-                >
-              </div>
-            </template>
-            <template v-else-if="tab === 'files'">
-              <div v-if="!files.length" class="collection-empty">
-                <el-icon :size="34"><Picture /></el-icon>
-                <h3>当前图源还没有本地素材</h3>
-                <p>采集后可在这里预览图片，已有素材也可以整理为批次。</p>
-              </div>
-              <div v-else class="collection-gallery">
-                <figure
-                  v-for="file in files"
-                  :key="file.sourceItemId"
-                  class="collection-gallery__item"
-                >
-                  <el-image
-                    :src="api.thumbnailUrl(fileIdentity(file))"
-                    :preview-src-list="[api.imageUrl(fileIdentity(file))]"
-                    preview-teleported
-                    fit="cover"
-                    loading="lazy"
-                    :alt="file.title || file.filename"
-                    ><template #error
-                      ><div class="collection-gallery__missing">预览暂不可用</div></template
-                    ></el-image
+                <figcaption>
+                  <strong :title="file.title || file.filename">{{
+                    file.title || file.filename
+                  }}</strong
+                  ><span
+                    >{{ file.width }} × {{ file.height }} · {{ file.resolutionTier
+                    }}<em>{{ file.uploadBatchId ? '已分批' : '待整理' }}</em></span
                   >
-                  <figcaption>
-                    <strong :title="file.title || file.filename">{{
-                      file.title || file.filename
-                    }}</strong
-                    ><span
-                      >{{ file.width }} × {{ file.height }} · {{ file.resolutionTier
-                      }}<em>{{ file.uploadBatchId ? '已分批' : '待整理' }}</em></span
-                    >
-                  </figcaption>
-                </figure>
+                </figcaption>
+              </figure>
+            </div>
+            <div v-if="files.length" class="collection-load-more">
+              <span>已显示 {{ files.length }} / {{ filesTotal }} 张</span
+              ><el-button v-if="hasMore" :loading="dataLoading" @click="loadFiles(true)"
+                >加载更多</el-button
+              >
+            </div>
+          </template>
+          <template v-else>
+            <div v-if="!runs.length" class="collection-empty">
+              <el-icon :size="34"><Clock /></el-icon>
+              <h3>还没有下载记录</h3>
+              <p>每次采集的结果会保存在这里。</p>
+            </div>
+            <div v-for="run in runs" :key="run.id" class="collection-run">
+              <el-icon :size="22"><Download /></el-icon>
+              <div>
+                <strong>{{ formatDate(run.startedAt) }}</strong>
+                <p>
+                  {{ run.platform }} / {{ run.source }} · 新增 {{ run.stats?.downloaded || 0 }} 张 ·
+                  失败 {{ run.stats?.failed || 0 }} 张
+                </p>
               </div>
-              <div v-if="files.length" class="collection-load-more">
-                <span>已显示 {{ files.length }} / {{ filesTotal }} 张</span
-                ><el-button v-if="hasMore" :loading="dataLoading" @click="loadFiles(true)"
-                  >加载更多</el-button
-                >
-              </div>
-            </template>
-            <template v-else>
-              <div v-if="!runs.length" class="collection-empty">
-                <el-icon :size="34"><Clock /></el-icon>
-                <h3>还没有下载记录</h3>
-                <p>每次采集的结果会保存在这里。</p>
-              </div>
-              <div v-for="run in runs" :key="run.id" class="collection-run">
-                <el-icon :size="22"><Download /></el-icon>
-                <div>
-                  <strong>{{ formatDate(run.startedAt) }}</strong>
-                  <p>
-                    {{ run.platform }} / {{ run.source }} · 新增 {{ run.stats?.downloaded || 0 }} 张
-                    · 失败 {{ run.stats?.failed || 0 }} 张
-                  </p>
-                </div>
-                <el-tag size="small" :type="run.status === 'failed' ? 'danger' : 'info'">{{
-                  outcomeLabel(run.status || run.outcome)
-                }}</el-tag>
-              </div>
-            </template>
-          </div>
-          <p class="collection-footer">
-            <el-icon><InfoFilled /></el-icon
-            >从本页导入后，保留的图片和元数据上传成功即自动清理整批；也可直接手动清理本地。
-          </p>
-        </section>
-      </div>
-      <BatchImagesDialog
-        v-if="previewBatch"
-        v-model="previewVisible"
-        :batch="previewBatch"
-        :collector-id="health.collectorId || ''"
-        @updated="updatePreviewBatch"
-      />
-      <el-dialog
-        v-model="batchDialog"
-        title="整理本地图源为批次"
-        width="440px"
-        class="collection-batch-dialog"
-      >
-        <p class="collection-dialog-hint">
-          从 {{ sourceLabel }} 中选取尚未分批的素材，原图保留在本机。
+              <el-tag size="small" :type="run.status === 'failed' ? 'danger' : 'info'">{{
+                outcomeLabel(run.status || run.outcome)
+              }}</el-tag>
+            </div>
+          </template>
+        </div>
+        <p class="collection-footer">
+          <el-icon><InfoFilled /></el-icon
+          >从本页导入后，保留的图片和元数据上传成功即自动清理整批；也可直接手动清理本地。
         </p>
-        <el-form label-position="top" @submit.prevent="createBatch">
-          <el-form-item label="批次名称（可选）"
-            ><el-input v-model="batchForm.name" placeholder="留空自动命名" maxlength="100"
-          /></el-form-item>
-          <el-form-item label="设备类型"
-            ><el-select v-model="batchForm.series" aria-label="批次设备类型"
-              ><el-option label="电脑壁纸" value="desktop" /><el-option
-                label="手机壁纸"
-                value="mobile" /><el-option label="头像" value="avatar" /></el-select
-          ></el-form-item>
-          <el-form-item label="每批数量"
-            ><el-segmented v-model="batchForm.size" :options="[10, 20, 30]"
-          /></el-form-item>
-          <el-form-item label="计划日期"
-            ><el-date-picker
-              v-model="batchForm.plannedDate"
-              type="date"
-              value-format="YYYY-MM-DD"
-              :clearable="false"
-          /></el-form-item>
-        </el-form>
-        <template #footer
-          ><el-button @click="batchDialog = false">取消</el-button
-          ><el-button type="primary" :loading="busy === 'create'" @click="createBatch"
-            >生成批次</el-button
-          ></template
-        >
-      </el-dialog>
+      </section>
     </div>
-  </MainLayout>
+    <BatchImagesDialog
+      v-if="previewBatch"
+      v-model="previewVisible"
+      :batch="previewBatch"
+      :collector-id="health.collectorId || ''"
+      @updated="updatePreviewBatch"
+    />
+    <el-dialog
+      v-model="batchDialog"
+      title="整理本地图源为批次"
+      width="440px"
+      class="collection-batch-dialog"
+    >
+      <p class="collection-dialog-hint">
+        从 {{ sourceLabel }} 中选取尚未分批的素材，原图保留在本机。
+      </p>
+      <el-form label-position="top" @submit.prevent="createBatch">
+        <el-form-item label="批次名称（可选）"
+          ><el-input v-model="batchForm.name" placeholder="留空自动命名" maxlength="100"
+        /></el-form-item>
+        <el-form-item label="设备类型"
+          ><el-select v-model="batchForm.series" aria-label="批次设备类型"
+            ><el-option label="电脑壁纸" value="desktop" /><el-option
+              label="手机壁纸"
+              value="mobile" /><el-option label="头像" value="avatar" /></el-select
+        ></el-form-item>
+        <el-form-item label="每批数量"
+          ><el-segmented v-model="batchForm.size" :options="[10, 20, 30]"
+        /></el-form-item>
+        <el-form-item label="计划日期"
+          ><el-date-picker
+            v-model="batchForm.plannedDate"
+            type="date"
+            value-format="YYYY-MM-DD"
+            :clearable="false"
+        /></el-form-item>
+      </el-form>
+      <template #footer
+        ><el-button @click="batchDialog = false">取消</el-button
+        ><el-button type="primary" :loading="busy === 'create'" @click="createBatch"
+          >生成批次</el-button
+        ></template
+      >
+    </el-dialog>
+  </div>
 </template>
 
 <script setup>
@@ -292,7 +285,6 @@ import {
   Setting,
   Warning
 } from '@element-plus/icons-vue'
-import MainLayout from '@/components/MainLayout.vue'
 import { useAiConfigurationGuard } from '@/composables/useAiConfigurationGuard'
 import { createCollectorApi } from './api'
 import CollectionControls from './CollectionControls.vue'

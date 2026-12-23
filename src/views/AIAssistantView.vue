@@ -1,13 +1,10 @@
 <template>
-  <MainLayout>
-    <div class="ai-assistant-view">
-      <AIAssistantPanel />
-    </div>
-  </MainLayout>
+  <div class="ai-assistant-view">
+    <AIAssistantPanel />
+  </div>
 </template>
 
 <script setup>
-import MainLayout from '@/components/MainLayout.vue'
 import AIAssistantPanel from '@/components/ai/AIAssistantPanel.vue'
 </script>
 

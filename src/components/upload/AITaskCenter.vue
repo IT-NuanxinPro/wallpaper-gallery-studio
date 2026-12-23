@@ -66,10 +66,10 @@
 
             <div class="ai-task-center__status" :class="`ai-task-center__status--${task.status}`">
               <span v-if="task.status === 'analyzing'" class="ai-task-center__spinner"></span>
-              <span v-else-if="task.status === 'retrying'">⏱</span>
-              <span v-else-if="task.status === 'completed'">✓</span>
-              <span v-else-if="task.status === 'failed'">!</span>
-              <span v-else>…</span>
+              <el-icon v-else-if="task.status === 'retrying'"><Timer /></el-icon>
+              <el-icon v-else-if="task.status === 'completed'"><Check /></el-icon>
+              <el-icon v-else-if="task.status === 'failed'"><WarningFilled /></el-icon>
+              <el-icon v-else><MoreFilled /></el-icon>
             </div>
 
             <button
@@ -91,7 +91,7 @@
 
 <script setup>
 import { computed, onMounted, ref, useId } from 'vue'
-import { ArrowDown } from '@element-plus/icons-vue'
+import { ArrowDown, Check, MoreFilled, Timer, WarningFilled } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { useAiTasksStore } from '@/stores/ai-tasks'
 import { useAiConfigurationGuard } from '@/composables/useAiConfigurationGuard'
@@ -126,6 +126,9 @@ function getStatusLabel(status) {
 }
 
 function queuePosition(task) {
+  if (taskStore.queuedPositionByTaskId instanceof Map) {
+    return taskStore.queuedPositionByTaskId.get(task.id) || 0
+  }
   return taskStore.queuedTasks.findIndex(item => item.id === task.id) + 1
 }
 
@@ -156,9 +159,9 @@ onMounted(async () => {
   flex-shrink: 0;
   margin-top: $spacing-3;
   padding: $spacing-3;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: $radius-lg;
-  background: rgba(8, 12, 24, 0.5);
+  border: 1px solid var(--studio-border, #30343b);
+  border-radius: 12px;
+  background: var(--studio-raised, #22252a);
 
   &__header {
     display: flex;
@@ -172,21 +175,21 @@ onMounted(async () => {
     align-items: center;
     gap: 6px;
     flex: none;
-    border: 0;
+    border: 1px solid var(--studio-border, #30343b);
     border-radius: 8px;
-    padding: 6px 8px;
-    background: rgba(255, 255, 255, 0.05);
-    color: $gray-200;
+    padding: 5px 8px;
+    background: var(--studio-surface, #191b1e);
+    color: var(--studio-text, #f3f4f6);
     font-size: 11px;
     cursor: pointer;
     .el-icon {
-      transition: transform 180ms ease;
+      transition: transform 180ms var(--studio-ease-out);
     }
     .is-expanded {
       transform: rotate(180deg);
     }
     &:focus-visible {
-      outline: 2px solid $primary-start;
+      outline: 2px solid var(--studio-accent, #a8c7fa);
       outline-offset: 2px;
     }
   }
@@ -196,28 +199,28 @@ onMounted(async () => {
     flex-wrap: wrap;
     align-items: center;
     gap: $spacing-2;
-    color: $white;
+    color: var(--studio-text, #f3f4f6);
   }
 
   &__concurrency {
     display: flex;
     align-items: center;
     gap: 6px;
-    color: $gray-400;
+    color: var(--studio-muted, #a1a6b0);
     font-size: 11px;
 
     select {
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      border: 1px solid var(--studio-border, #30343b);
       border-radius: 8px;
       padding: 4px 6px;
-      background: rgba(255, 255, 255, 0.05);
-      color: $gray-200;
+      background: var(--studio-surface, #191b1e);
+      color: var(--studio-text, #f3f4f6);
       font: inherit;
       color-scheme: dark;
       cursor: pointer;
 
       &:focus-visible {
-        outline: 2px solid $primary-start;
+        outline: 2px solid var(--studio-accent, #a8c7fa);
         outline-offset: 2px;
       }
     }
@@ -226,8 +229,8 @@ onMounted(async () => {
   &__badge {
     padding: 2px 7px;
     border-radius: $radius-full;
-    background: rgba($primary-start, 0.18);
-    color: $gray-200;
+    background: rgba(168, 199, 250, 0.16);
+    color: var(--studio-accent, #a8c7fa);
     font-size: 10px;
   }
 
@@ -237,8 +240,9 @@ onMounted(async () => {
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: $spacing-2;
-    color: $gray-400;
+    color: var(--studio-muted, #a1a6b0);
     font-size: 11px;
+    font-variant-numeric: tabular-nums;
   }
 
   &__stat--error {
@@ -272,7 +276,8 @@ onMounted(async () => {
     min-width: 0;
     padding: $spacing-2;
     border-radius: $radius-md;
-    background: rgba(255, 255, 255, 0.04);
+    background: var(--studio-surface, #191b1e);
+    border: 1px solid var(--studio-border, #30343b);
   }
 
   &__index {
@@ -282,8 +287,8 @@ onMounted(async () => {
     place-items: center;
     flex-shrink: 0;
     border-radius: 50%;
-    background: rgba(255, 255, 255, 0.06);
-    color: $gray-400;
+    background: var(--studio-raised, #22252a);
+    color: var(--studio-muted, #a1a6b0);
     font-size: 10px;
   }
 
@@ -294,7 +299,7 @@ onMounted(async () => {
 
   &__name {
     overflow: hidden;
-    color: $gray-200;
+    color: var(--studio-text, #f3f4f6);
     font-size: 11px;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -305,7 +310,7 @@ onMounted(async () => {
     flex-wrap: wrap;
     gap: 6px;
     margin-top: 2px;
-    color: $gray-500;
+    color: var(--studio-muted, #a1a6b0);
     font-size: 9px;
   }
 
@@ -325,8 +330,9 @@ onMounted(async () => {
     place-items: center;
     flex-shrink: 0;
     border-radius: 50%;
-    background: rgba(255, 255, 255, 0.06);
-    color: $gray-400;
+    background: var(--studio-raised, #22252a);
+    color: var(--studio-muted, #a1a6b0);
+    font-size: 12px;
 
     &--completed {
       background: rgba($success, 0.14);
@@ -344,8 +350,8 @@ onMounted(async () => {
     }
 
     &--analyzing {
-      background: rgba($primary-start, 0.14);
-      color: $primary-start;
+      background: rgba(168, 199, 250, 0.16);
+      color: var(--studio-accent, #a8c7fa);
     }
   }
 

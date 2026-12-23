@@ -48,7 +48,11 @@
           class="upload-progress__item"
           :class="`upload-progress__item--${file.status}`"
         >
-          <img :src="file.preview" class="upload-progress__item-thumb" />
+          <img
+            :src="file.thumbnail || file.preview"
+            class="upload-progress__item-thumb"
+            decoding="async"
+          />
           <div class="upload-progress__item-info">
             <span class="upload-progress__item-name">{{ file.name }}</span>
             <span class="upload-progress__item-status">
@@ -79,13 +83,15 @@
           <span
             v-else-if="file.status === 'success'"
             class="upload-progress__item-badge upload-progress__item-badge--success"
-            >✓</span
           >
+            <el-icon><Check /></el-icon>
+          </span>
           <span
             v-else-if="file.status === 'error'"
             class="upload-progress__item-badge upload-progress__item-badge--error"
-            >!</span
           >
+            <el-icon><WarningFilled /></el-icon>
+          </span>
         </div>
       </div>
     </div>
@@ -113,7 +119,7 @@
 
 <script setup>
 import { ref, computed, watch } from 'vue'
-import { Loading, CircleCheck, CircleClose } from '@element-plus/icons-vue'
+import { Check, CircleCheck, CircleClose, Loading, WarningFilled } from '@element-plus/icons-vue'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -190,6 +196,7 @@ watch(
       snapshotFiles.value = props.files.map(f => ({
         id: f.id,
         name: f.name,
+        thumbnail: f.thumbnail || f.preview,
         preview: f.preview,
         status: f.status,
         progress: f.progress,
@@ -233,7 +240,7 @@ function handleClose() {
     text-align: center;
     margin-bottom: $spacing-4;
     padding-bottom: $spacing-4;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    border-bottom: 1px solid var(--studio-border, #30343b);
   }
 
   &__stats {
@@ -252,11 +259,12 @@ function handleClose() {
       font-size: $font-size-2xl;
       font-weight: 700;
       color: $success;
+      font-variant-numeric: tabular-nums;
     }
 
     &-label {
       font-size: $font-size-xs;
-      color: $gray-500;
+      color: var(--studio-muted, #a1a6b0);
     }
 
     &--error &-value {
@@ -277,7 +285,7 @@ function handleClose() {
   &__hint {
     margin: 0;
     font-size: $font-size-sm;
-    color: $gray-400;
+    color: var(--studio-muted, #a1a6b0);
   }
 
   &__list {
@@ -302,23 +310,23 @@ function handleClose() {
     align-items: center;
     gap: $spacing-3;
     padding: $spacing-2;
-    background: rgba(255, 255, 255, 0.03);
+    background: var(--studio-raised, #22252a);
     border-radius: $radius-md;
-    border: 1px solid transparent;
+    border: 1px solid var(--studio-border, #30343b);
 
     &--success {
-      border-color: rgba($success, 0.2);
-      background: rgba($success, 0.05);
+      border-color: rgba($success, 0.28);
+      background: rgba($success, 0.06);
     }
 
     &--error {
-      border-color: rgba($danger, 0.2);
-      background: rgba($danger, 0.05);
+      border-color: rgba($danger, 0.28);
+      background: rgba($danger, 0.06);
     }
 
     &--uploading {
-      border-color: rgba($primary-start, 0.3);
-      background: rgba($primary-start, 0.05);
+      border-color: rgba(168, 199, 250, 0.35);
+      background: rgba(168, 199, 250, 0.06);
     }
 
     &-thumb {
@@ -339,7 +347,7 @@ function handleClose() {
 
     &-name {
       font-size: $font-size-sm;
-      color: $gray-200;
+      color: var(--studio-text, #f3f4f6);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -350,7 +358,7 @@ function handleClose() {
       align-items: center;
       gap: $spacing-1;
       font-size: $font-size-xs;
-      color: $gray-500;
+      color: var(--studio-muted, #a1a6b0);
 
       .el-icon {
         font-size: 12px;
