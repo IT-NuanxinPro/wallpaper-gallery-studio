@@ -228,7 +228,7 @@ wallpaper-gallery-studio/
 构建环境只放公开配置，不配置任何AI Key：
 
 ```env
-VITE_SUB2API_BASE_URL=https://api.061129.xyz/v1
+VITE_SUB2API_BASE_URL=https://ai.061129.xyz/v1
 VITE_VIDEO_API_URL=https://your-video-worker.workers.dev
 ```
 
@@ -285,6 +285,6 @@ MIT
 
 API 地址支持 HTTP、HTTPS 和同源路径。HTTPS 页面访问远端 HTTP 仍可能受浏览器混合内容限制；需要通过同源代理或 HTTP 部署连接。模型列表只说明可访问的模型，不保证视觉能力。
 
-### HTTP AI 网关转发
+### 线上 AI 入口
 
-本实例支持填写 `https://api.061129.xyz/v1`，由 AI Worker 将模型列表和图片分析请求转发到固定 HTTP 上游。Key 仍在当前标签页填写，需使用上游签发的 Key；详见 [Worker部署说明](worker/README.md)。
+本实例默认使用 `https://ai.061129.xyz/v1`，通过 Cloudflare Tunnel 访问 Sub2API。自托管时可用 `VITE_SUB2API_BASE_URL` 指定自己的网关。API Key 仍在当前标签页填写。

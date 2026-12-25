@@ -1,4 +1,8 @@
-# Studio AI HTTPS 转发
+# Studio AI 入口
+
+线上工作台默认使用 `https://ai.061129.xyz/v1`，通过 Cloudflare Tunnel 访问 Sub2API。生产构建读取 Pages 的 `VITE_SUB2API_BASE_URL`，修改后需要重新构建。当前标签页已保存的自定义地址优先。
+
+## 旧版 Worker 转发记录
 
 公开地址为 https://api.061129.xyz/v1，仅转发 GET /v1/models 与 POST /v1/chat/completions。浏览器使用当前标签页的 API Key；Worker 不保存 Key，并限制工作台 Origin。
 

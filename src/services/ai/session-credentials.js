@@ -3,7 +3,7 @@ import { normalizeModelList } from './model-catalog'
 
 export const SESSION_CREDENTIALS_KEY = 'studio_ai_session_v1'
 export const DEFAULT_AI_BASE_URL =
-  import.meta.env.VITE_SUB2API_BASE_URL || 'https://api.061129.xyz/v1'
+  import.meta.env.VITE_SUB2API_BASE_URL || 'https://ai.061129.xyz/v1'
 
 export function normalizeAiKey(value) {
   const key = String(value ?? '').trim()

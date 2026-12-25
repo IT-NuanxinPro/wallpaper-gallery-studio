@@ -345,7 +345,7 @@ cp .env.example .env.local
 VITE_OAUTH_WORKER_URL=https://wallpaper-oauth.your-subdomain.workers.dev
 
 # 仅公开API地址；Key在当前标签页设置中输入
-VITE_SUB2API_BASE_URL=https://api.061129.xyz/v1
+VITE_SUB2API_BASE_URL=https://ai.061129.xyz/v1
 # 本地代理可设 /sub2api/v1，SUB2API_PROXY_TARGET另设网关地址
 ```
 

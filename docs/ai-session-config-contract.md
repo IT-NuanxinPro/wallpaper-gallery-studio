@@ -22,7 +22,7 @@
 - `getCredentials()` -> `{apiKey,baseUrl}`，仅供受控本机表单。
 - `sub2apiApiKey`, `sub2apiCredentials`兼容映射上述状态（迁移期调用可用）。无isProduction/env/encryption/Cloudflare/GLM/Groq状态。
 
-会话模块`src/services/ai/session-credentials.js`导出`DEFAULT_AI_BASE_URL`与`normalizeAiBaseUrl`：默认`import.meta.env.VITE_SUB2API_BASE_URL || 'https://api.061129.xyz/v1'`，这是公开API地址而非Key；允许HTTPS绝对URL或同源以/起始路径，拒绝含凭据/query/hash、协议相对URL；本机HTTP只允许localhost/127.0.0.1。保存地址以/v1等用户明确base路径结尾，provider拼/chat/completions。
+会话模块 `src/services/ai/session-credentials.js` 优先使用 `VITE_SUB2API_BASE_URL`，未配置时默认使用 `https://ai.061129.xyz/v1`。用户可填写 HTTP、HTTPS 地址或同源路径，地址不能包含凭据、查询参数或片段。模型列表和图片分析分别追加 `/models` 和 `/chat/completions`。
 
 刷新恢复实现：仅当前document的导航类型reload允许读已有sessionStorage配置；fresh navigate/back_forward清旧会话，避免复制标签页或恢复旧标签页携带key；SPA路由切换共用Pinia。存储不可用时保留本次内存、提示刷新会丢失。加载时删除旧localStorage `ai_credentials`和`ai_credentials_encryption_key`；不碰GitHub登录token或任务历史。
 
